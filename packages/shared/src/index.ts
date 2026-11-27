@@ -1,0 +1,77 @@
+// Constantes y tipos compartidos entre la API y la web.
+// Los valores de los enums coinciden con los del esquema de Prisma.
+
+export const ROLE_NAMES = ['CIUDADANO', 'OPERADOR', 'SUPERVISOR', 'ADMIN'] as const;
+export type RoleName = (typeof ROLE_NAMES)[number];
+
+export const INCIDENT_TYPES = [
+  'FUGA',
+  'DESAGUE_COLAPSADO',
+  'AGUA_TURBIA',
+  'SIN_AGUA',
+  'BAJA_PRESION',
+  'OTRO',
+] as const;
+export type IncidentType = (typeof INCIDENT_TYPES)[number];
+
+export const INCIDENT_STATUSES = [
+  'REPORTADA',
+  'EN_REVISION',
+  'ASIGNADA',
+  'EN_ATENCION',
+  'RESUELTA',
+  'DESCARTADA',
+] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+
+export const CLAIM_CATEGORIES = ['FACTURACION', 'CALIDAD_SERVICIO', 'ATENCION'] as const;
+export type ClaimCategory = (typeof CLAIM_CATEGORIES)[number];
+
+export const CLAIM_STATUSES = [
+  'RECIBIDO',
+  'EN_REVISION',
+  'EN_ATENCION',
+  'RESUELTO',
+  'RECHAZADO',
+] as const;
+export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
+
+export const OUTAGE_STATUSES = ['PROGRAMADO', 'EN_CURSO', 'FINALIZADO', 'CANCELADO'] as const;
+export type OutageStatus = (typeof OUTAGE_STATUSES)[number];
+
+/** Valores por defecto de reglas de negocio (configurables por entorno en la API). */
+export const BUSINESS_DEFAULTS = {
+  claimResponseBusinessDays: 15,
+  anomalyThresholdPercent: 40,
+  outageNoticeHours: 48,
+  maxPhotosPerIncident: 3,
+  maxUploadMb: 5,
+  allowedImageMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+} as const;
+
+/** Zona horaria operativa de SEDA Juliaca. */
+export const TIMEZONE = 'America/Lima';
+
+/** Centro aproximado de Juliaca (Plaza de Armas) para mapas. */
+export const JULIACA_CENTER = { lat: -15.4995, lng: -70.1332 } as const;
+
+/** Prefijo del código de seguimiento de reclamos: AQG-AAAA-NNNNNN. */
+export const CLAIM_CODE_PREFIX = 'AQG';
+
+export function formatClaimCode(year: number, sequence: number): string {
+  return `${CLAIM_CODE_PREFIX}-${year}-${String(sequence).padStart(6, '0')}`;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface HealthStatus {
+  status: 'ok' | 'error';
+  database: 'up' | 'down';
+  postgis: string | null;
+  timestamp: string;
+}

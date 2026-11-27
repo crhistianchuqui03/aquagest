@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-white text-slate-900 antialiased;
+}
+
+/* Foco siempre visible para navegación con teclado. */
+:focus-visible {
+  @apply outline outline-4 outline-offset-2 outline-amber-400;
+}

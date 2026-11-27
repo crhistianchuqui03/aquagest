@@ -1,0 +1,117 @@
+# AquaGest — entorno completo con un solo comando: docker compose up --build
+# Todas las variables tienen valor por defecto; un archivo .env las sobrescribe.
+name: aquagest
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aquagest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aquagest_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-aquagest}
+      TZ: America/Lima
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-aquagest} -d ${POSTGRES_DB:-aquagest}']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # MinIO dejó de publicar imágenes oficiales en Docker Hub/Quay; se usa la
+  # imagen congelada de Bitnami (misma API S3). Crea el bucket al iniciar.
+  minio:
+    image: bitnamilegacy/minio:2024.11.7
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-aquagest_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-aquagest_minio_dev}
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET:-aquagest-fotos}
+    ports:
+      # Puertos del host configurables (9000 suele estar ocupado, p. ej. por Portainer).
+      - '${MINIO_API_PORT:-9100}:9000'
+      - '${MINIO_CONSOLE_PORT:-9101}:9001'
+    volumes:
+      - minio-data:/bitnami/minio/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      TZ: America/Lima
+      API_PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aquagest}:${POSTGRES_PASSWORD:-aquagest_dev}@db:5432/${POSTGRES_DB:-aquagest}?schema=public
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8080}
+      THROTTLE_TTL_MS: ${THROTTLE_TTL_MS:-60000}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      RUN_MIGRATIONS_ON_START: ${RUN_MIGRATIONS_ON_START:-true}
+      RUN_SEED_ON_START: ${RUN_SEED_ON_START:-true}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev_access_secret_cambiar_en_produccion}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev_refresh_secret_cambiar_en_produccion}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
+      CLAIM_RESPONSE_BUSINESS_DAYS: ${CLAIM_RESPONSE_BUSINESS_DAYS:-15}
+      ANOMALY_THRESHOLD_PERCENT: ${ANOMALY_THRESHOLD_PERCENT:-40}
+      OUTAGE_NOTICE_HOURS: ${OUTAGE_NOTICE_HOURS:-48}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
+      STORAGE_LOCAL_PATH: /repo/apps/api/uploads
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-aquagest-fotos}
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-aquagest_minio}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-aquagest_minio_dev}
+      S3_FORCE_PATH_STYLE: 'true'
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:soporte@example.com}
+    ports:
+      - '${API_PORT:-3000}:3000'
+    volumes:
+      - api-uploads:/repo/apps/api/uploads
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 40s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '${WEB_PORT:-8080}:80'
+
+volumes:
+  db-data:
+  minio-data:
+  api-uploads:

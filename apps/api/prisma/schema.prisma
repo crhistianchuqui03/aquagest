@@ -1,0 +1,443 @@
+// =====================================================================
+// AquaGest — Esquema de datos (PostgreSQL 16 + PostGIS)
+//
+// Convenciones:
+//  - Modelos con nombre de dominio en español; campos en inglés (camelCase).
+//  - Tablas y columnas en snake_case mediante @@map / @map.
+//  - Las columnas geométricas (PostGIS) son `Unsupported` para Prisma:
+//    se calculan con triggers en la BD a partir de lat/lng o GeoJSON,
+//    así el código de la app nunca escribe SQL geográfico para insertar.
+// =====================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+  binaryTargets   = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+// ----------------------------- Enums ---------------------------------
+
+enum RoleName {
+  CIUDADANO
+  OPERADOR
+  SUPERVISOR
+  ADMIN
+}
+
+enum IncidentType {
+  FUGA
+  DESAGUE_COLAPSADO
+  AGUA_TURBIA
+  SIN_AGUA
+  BAJA_PRESION
+  OTRO
+}
+
+enum IncidentStatus {
+  REPORTADA
+  EN_REVISION
+  ASIGNADA
+  EN_ATENCION
+  RESUELTA
+  DESCARTADA
+}
+
+enum ClaimCategory {
+  FACTURACION
+  CALIDAD_SERVICIO
+  ATENCION
+}
+
+enum ClaimStatus {
+  RECIBIDO
+  EN_REVISION
+  EN_ATENCION
+  RESUELTO
+  RECHAZADO
+}
+
+enum OutageStatus {
+  PROGRAMADO
+  EN_CURSO
+  FINALIZADO
+  CANCELADO
+}
+
+enum NotificationChannel {
+  WEB_PUSH
+  WHATSAPP
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDIENTE
+  ENVIADA
+  FALLIDA
+  LEIDA
+}
+
+enum StatusEntity {
+  RECLAMO
+  INCIDENCIA
+}
+
+// --------------------------- Identidad -------------------------------
+
+model Rol {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        RoleName @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users Usuario[]
+
+  @@map("roles")
+}
+
+model Usuario {
+  id           String  @id @default(uuid()) @db.Uuid
+  dni          String  @unique @db.VarChar(8)
+  firstName    String  @map("first_name") @db.VarChar(100)
+  lastName     String  @map("last_name") @db.VarChar(100)
+  phone        String  @db.VarChar(15)
+  email        String  @unique @db.VarChar(150)
+  passwordHash String  @map("password_hash")
+  isActive     Boolean @default(true) @map("is_active")
+
+  // Ley N.º 29733: evidencia del consentimiento del titular de datos.
+  consentAcceptedAt DateTime? @map("consent_accepted_at")
+  consentVersion    String?   @map("consent_version") @db.VarChar(20)
+
+  roleId   String  @map("role_id") @db.Uuid
+  // Sector de residencia: define qué avisos de corte recibe.
+  sectorId String? @map("sector_id") @db.Uuid
+
+  lastLoginAt DateTime? @map("last_login_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  role   Rol     @relation(fields: [roleId], references: [id])
+  sector Sector? @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+
+  supplies           Suministro[]
+  reportedIncidents  Incidencia[]      @relation("IncidentReporter")
+  claims             Reclamo[]         @relation("ClaimOwner")
+  assignedClaims     Reclamo[]         @relation("ClaimAssignee")
+  meterReadings      LecturaMedidor[]
+  notifications      Notificacion[]
+  statusChanges      HistorialEstado[]
+  auditLogs          Auditoria[]
+  createdOutages     CorteProgramado[]
+
+  @@index([roleId])
+  @@index([sectorId])
+  @@map("usuarios")
+}
+
+// ---------------------- Territorio y servicio ------------------------
+
+model Sector {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(20)
+  name        String  @unique @db.VarChar(100)
+  description String?
+  isActive    Boolean @default(true) @map("is_active")
+
+  // Polígono en GeoJSON (fuente de verdad editable desde el panel).
+  boundaryGeoJson Json? @map("boundary_geojson")
+  // Geometría PostGIS derivada por trigger desde boundary_geojson.
+  geom            Unsupported("geometry(MultiPolygon, 4326)")?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  schedules HorarioAbastecimiento[]
+  outages   CorteProgramado[]
+  incidents Incidencia[]
+  supplies  Suministro[]
+  residents Usuario[]
+  claims    Reclamo[]
+
+  @@index([geom], type: Gist)
+  @@map("sectores")
+}
+
+model HorarioAbastecimiento {
+  id        String  @id @default(uuid()) @db.Uuid
+  sectorId  String  @map("sector_id") @db.Uuid
+  // Día ISO: 1 = lunes … 7 = domingo.
+  dayOfWeek Int     @map("day_of_week") @db.SmallInt
+  // Hora local (America/Lima) en formato HH:mm.
+  startTime String  @map("start_time") @db.VarChar(5)
+  endTime   String  @map("end_time") @db.VarChar(5)
+  notes     String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sector Sector @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+
+  @@unique([sectorId, dayOfWeek, startTime])
+  @@index([sectorId, dayOfWeek])
+  @@map("horarios_abastecimiento")
+}
+
+model CorteProgramado {
+  id          String       @id @default(uuid()) @db.Uuid
+  sectorId    String       @map("sector_id") @db.Uuid
+  startsAt    DateTime     @map("starts_at")
+  endsAt      DateTime     @map("ends_at")
+  reason      String
+  status      OutageStatus @default(PROGRAMADO)
+  // Momento en que se enviaron los avisos (control de las 48 h Sunass).
+  notifiedAt  DateTime?    @map("notified_at")
+  createdById String?      @map("created_by_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sector        Sector         @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  createdBy     Usuario?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  notifications Notificacion[]
+
+  @@index([sectorId, startsAt])
+  @@index([status, startsAt])
+  @@map("cortes_programados")
+}
+
+model Suministro {
+  id         String  @id @default(uuid()) @db.Uuid
+  // Número de suministro impreso en el recibo.
+  number     String  @unique @db.VarChar(20)
+  address    String?
+  ownerId    String? @map("owner_id") @db.Uuid
+  sectorId   String? @map("sector_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner    Usuario?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  sector   Sector?          @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  readings LecturaMedidor[]
+  claims   Reclamo[]
+
+  @@index([ownerId])
+  @@index([sectorId])
+  @@map("suministros")
+}
+
+// --------------------------- Operaciones -----------------------------
+
+model Cuadrilla {
+  id         String  @id @default(uuid()) @db.Uuid
+  name       String  @unique @db.VarChar(100)
+  leaderName String? @map("leader_name") @db.VarChar(150)
+  phone      String? @db.VarChar(15)
+  isActive   Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  incidents Incidencia[]
+
+  @@map("cuadrillas")
+}
+
+model Incidencia {
+  id          String         @id @default(uuid()) @db.Uuid
+  type        IncidentType
+  status      IncidentStatus @default(REPORTADA)
+  description String
+  latitude    Float
+  longitude   Float
+  // Punto PostGIS derivado por trigger desde latitude/longitude.
+  location    Unsupported("geometry(Point, 4326)")?
+  address     String?
+
+  reporterId String? @map("reporter_id") @db.Uuid
+  // Si no se envía, el trigger lo calcula por intersección con sectores.
+  sectorId   String? @map("sector_id") @db.Uuid
+  crewId     String? @map("crew_id") @db.Uuid
+
+  // Id generado en el dispositivo para sincronización offline idempotente.
+  clientId String? @unique @map("client_id") @db.VarChar(64)
+
+  resolvedAt DateTime? @map("resolved_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  reporter      Usuario?          @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  sector        Sector?           @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  crew          Cuadrilla?        @relation(fields: [crewId], references: [id], onDelete: SetNull)
+  photos        FotoIncidencia[]
+  statusHistory HistorialEstado[]
+
+  @@index([location], type: Gist)
+  @@index([status, type])
+  @@index([sectorId, status])
+  @@index([crewId])
+  @@index([reporterId])
+  @@index([createdAt])
+  @@map("incidencias")
+}
+
+model FotoIncidencia {
+  id           String @id @default(uuid()) @db.Uuid
+  incidentId   String @map("incident_id") @db.Uuid
+  // Clave en el almacenamiento (disco local o bucket S3/MinIO).
+  storageKey   String @map("storage_key")
+  mimeType     String @map("mime_type") @db.VarChar(50)
+  sizeBytes    Int    @map("size_bytes")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  incident Incidencia @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId])
+  @@map("fotos_incidencia")
+}
+
+model Reclamo {
+  id       String @id @default(uuid()) @db.Uuid
+  // Correlativo global para construir el código AQG-AAAA-NNNNNN.
+  sequence Int    @unique @default(autoincrement())
+  code     String @unique @db.VarChar(20)
+
+  category    ClaimCategory
+  status      ClaimStatus   @default(RECIBIDO)
+  subject     String        @db.VarChar(200)
+  description String
+
+  ownerId      String  @map("owner_id") @db.Uuid
+  supplyId     String? @map("supply_id") @db.Uuid
+  sectorId     String? @map("sector_id") @db.Uuid
+  assignedToId String? @map("assigned_to_id") @db.Uuid
+
+  // Fecha límite calculada en días hábiles al registrar el reclamo.
+  dueDate     DateTime  @map("due_date")
+  response    String?
+  respondedAt DateTime? @map("responded_at")
+  closedAt    DateTime? @map("closed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner         Usuario           @relation("ClaimOwner", fields: [ownerId], references: [id])
+  assignedTo    Usuario?          @relation("ClaimAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  supply        Suministro?       @relation(fields: [supplyId], references: [id], onDelete: SetNull)
+  sector        Sector?           @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  statusHistory HistorialEstado[]
+
+  @@index([ownerId, createdAt])
+  @@index([status, dueDate])
+  @@index([assignedToId])
+  @@index([sectorId])
+  @@map("reclamos")
+}
+
+// Historial de estados (línea de tiempo) para reclamos e incidencias.
+model HistorialEstado {
+  id          String       @id @default(uuid()) @db.Uuid
+  entityType  StatusEntity @map("entity_type")
+  claimId     String?      @map("claim_id") @db.Uuid
+  incidentId  String?      @map("incident_id") @db.Uuid
+  fromStatus  String?      @map("from_status") @db.VarChar(30)
+  toStatus    String       @map("to_status") @db.VarChar(30)
+  comment     String?
+  // true = comentario interno, no visible para el ciudadano.
+  isInternal  Boolean      @default(false) @map("is_internal")
+  changedById String?      @map("changed_by_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  claim     Reclamo?    @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  incident  Incidencia? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  changedBy Usuario?    @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([claimId, createdAt])
+  @@index([incidentId, createdAt])
+  @@map("historial_estados")
+}
+
+// ------------------------- Consumo y medición ------------------------
+
+model LecturaMedidor {
+  id          String   @id @default(uuid()) @db.Uuid
+  supplyId    String   @map("supply_id") @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  // Lectura acumulada del medidor (m³).
+  value       Decimal  @db.Decimal(12, 3)
+  readingDate DateTime @map("reading_date") @db.Date
+  photoKey    String?  @map("photo_key")
+
+  // Resultados del análisis de consumo (Fase 5).
+  consumption        Decimal? @db.Decimal(12, 3)
+  averageConsumption Decimal? @map("average_consumption") @db.Decimal(12, 3)
+  deviationPercent   Decimal? @map("deviation_percent") @db.Decimal(7, 2)
+  isAnomalous        Boolean  @default(false) @map("is_anomalous")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  supply Suministro @relation(fields: [supplyId], references: [id], onDelete: Cascade)
+  user   Usuario?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([supplyId, readingDate])
+  @@index([supplyId, readingDate(sort: Desc)])
+  @@map("lecturas_medidor")
+}
+
+// --------------------- Notificaciones y auditoría --------------------
+
+model Notificacion {
+  id       String              @id @default(uuid()) @db.Uuid
+  userId   String              @map("user_id") @db.Uuid
+  channel  NotificationChannel
+  status   NotificationStatus  @default(PENDIENTE)
+  title    String              @db.VarChar(150)
+  body     String
+  data     Json?
+  outageId String?             @map("outage_id") @db.Uuid
+  error    String?
+
+  sentAt    DateTime? @map("sent_at")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user   Usuario          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outage CorteProgramado? @relation(fields: [outageId], references: [id], onDelete: SetNull)
+
+  // Evita avisar dos veces el mismo corte al mismo usuario por el mismo canal.
+  @@unique([outageId, userId, channel])
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("notificaciones")
+}
+
+// Registro inmutable de quién cambió qué y cuándo.
+model Auditoria {
+  id        String  @id @default(uuid()) @db.Uuid
+  userId    String? @map("user_id") @db.Uuid
+  action    String  @db.VarChar(50)
+  entity    String  @db.VarChar(50)
+  entityId  String? @map("entity_id") @db.VarChar(64)
+  before    Json?
+  after     Json?
+  ip        String? @db.VarChar(45)
+  userAgent String? @map("user_agent")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Usuario? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("auditoria")
+}
