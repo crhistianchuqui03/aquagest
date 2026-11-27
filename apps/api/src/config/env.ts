@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+const booleanString = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((v) => v === 'true');
+
 /**
  * Esquema de variables de entorno. Si falta algo obligatorio o tiene
  * un formato inválido, la API no arranca (falla rápido y con mensaje claro).
@@ -11,9 +16,20 @@ export const envSchema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
+
+  // Autenticación
+  JWT_ACCESS_SECRET: z.string().min(32, 'debe tener al menos 32 caracteres'),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  COOKIE_SECURE: booleanString,
+  CONSENT_VERSION: z.string().min(1).default('2026-01'),
+
+  // Reglas de negocio
   CLAIM_RESPONSE_BUSINESS_DAYS: z.coerce.number().int().positive().default(15),
   ANOMALY_THRESHOLD_PERCENT: z.coerce.number().positive().default(40),
   OUTAGE_NOTICE_HOURS: z.coerce.number().int().positive().default(48),
+
+  // Archivos
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_PATH: z.string().default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(5).default(5),

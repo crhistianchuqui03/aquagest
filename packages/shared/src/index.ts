@@ -62,6 +62,54 @@ export function formatClaimCode(year: number, sequence: number): string {
   return `${CLAIM_CODE_PREFIX}-${year}-${String(sequence).padStart(6, '0')}`;
 }
 
+// ------------------------- Identidad y validación ---------------------
+
+/** Roles del personal de SEDA (acceden al panel de operaciones). */
+export const STAFF_ROLES: readonly RoleName[] = ['OPERADOR', 'SUPERVISOR', 'ADMIN'];
+
+export const isStaffRole = (role: RoleName): boolean => STAFF_ROLES.includes(role);
+
+/** DNI peruano: 8 dígitos. */
+export const DNI_REGEX = /^\d{8}$/;
+/** Celular peruano: 9 dígitos, empieza con 9. */
+export const PHONE_REGEX = /^9\d{8}$/;
+/** Número de suministro del recibo: 6 a 12 dígitos. */
+export const SUPPLY_NUMBER_REGEX = /^\d{6,12}$/;
+/** Contraseña: 8 a 72 caracteres (límite de bcrypt), con al menos una letra y un número. */
+export const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/;
+
+/** Usuario autenticado tal como lo ve el cliente (sin datos sensibles). */
+export interface AuthUser {
+  id: string;
+  dni: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  role: RoleName;
+  sectorId: string | null;
+}
+
+/** Respuesta de login, registro y refresh. El refresh token va en una cookie httpOnly. */
+export interface AuthSession {
+  accessToken: string;
+  /** Segundos de vida del access token. */
+  expiresIn: number;
+  user: AuthUser;
+}
+
+export interface SectorOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface UserSummary extends AuthUser {
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
 export interface Paginated<T> {
   items: T[];
   total: number;

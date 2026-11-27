@@ -3,9 +3,11 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import type { HealthStatus } from '@aquagest/shared';
+import { Public } from '../common/decorators';
 import { HealthService } from './health.service';
 
 @ApiTags('Salud')
+@Public()
 @SkipThrottle()
 @Controller('health')
 export class HealthController {

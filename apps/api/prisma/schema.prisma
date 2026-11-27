@@ -135,10 +135,32 @@ model Usuario {
   statusChanges      HistorialEstado[]
   auditLogs          Auditoria[]
   createdOutages     CorteProgramado[]
+  refreshTokens      RefreshToken[]
 
   @@index([roleId])
   @@index([sectorId])
   @@map("usuarios")
+}
+
+// Refresh tokens opacos con rotación. Solo se guarda el hash SHA-256;
+// reutilizar un token ya rotado revoca toda la familia de sesiones.
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent")
+  ip           String?   @db.VarChar(45)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Usuario @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
 }
 
 // ---------------------- Territorio y servicio ------------------------
