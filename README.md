@@ -3,9 +3,9 @@
 Plataforma de gestión del servicio de agua para la **EPS SEDA Juliaca** (Juliaca, Puno, Perú).
 PWA con dos frentes: **App Ciudadana** (móvil primero) y **Panel de Operaciones** (escritorio).
 
-> Estado: **Fase 1** completada — autenticación JWT con refresh rotativo, roles, registro de
-> ciudadanos con consentimiento y gestión de usuarios. (Fase 0: monorepo, Docker, PostGIS, Prisma
-> y seed.)
+> Estado: **Fase 2** completada — sectores con polígonos, horarios de agua, cortes programados
+> (regla de 48 h de Sunass) y avisos in-app, Web Push y WhatsApp simulado. Fases anteriores:
+> autenticación y roles (1); monorepo, Docker, PostGIS, Prisma y seed (0).
 
 ---
 
@@ -79,7 +79,10 @@ aquagest/
 │       │   ├── audit/        # registro de auditoría (quién, qué, cuándo)
 │       │   ├── auth/         # registro, login, refresh, logout, me
 │       │   ├── users/        # gestión de usuarios (ADMIN)
-│       │   ├── sectors/      # listado público de sectores
+│       │   ├── sectors/      # sectores, polígonos, horarios y ubicación por GPS
+│       │   ├── outages/      # cortes programados, reglas Sunass y tarea periódica
+│       │   ├── notifications/# bandeja, Web Push y adaptadores de canal (WhatsApp simulado)
+│       │   ├── settings/     # configuración persistente (claves VAPID)
 │       │   └── health/       # /api/health
 │       └── test/             # utilidades de prueba (mocks)
 ├── packages/shared/      # enums, constantes de negocio y tipos compartidos
@@ -88,7 +91,43 @@ aquagest/
 ```
 
 Cada dominio (auth, sectores, cortes, incidencias, reclamos, lecturas, notificaciones,
-auditoría) será un módulo NestJS propio con controlador → servicio → Prisma.
+auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
+
+### Cortes programados y avisos
+
+```
+ Supervisor crea corte ──▶ valida 48 h (Sunass) ──▶ guarda + auditoría ──▶ responde 201
+                                                         │
+                                           (segundo plano)▼
+              usuarios del sector (viven allí o tienen un suministro allí)
+                                                         │
+              ┌──────────────────────┬───────────────────┴──────────────┐
+              ▼                      ▼                                  ▼
+        Bandeja in-app          Web Push (VAPID)                WhatsApp (simulado)
+        (siempre)               si activó avisos                 si WHATSAPP_ENABLED
+                                                         │
+                                     marca notifiedAt en el corte
+ Tarea de cada minuto: PROGRAMADO → EN_CURSO → FINALIZADO y reintenta avisos pendientes
+```
+
+- **Regla de Sunass:** un corte programado debe empezar al menos `OUTAGE_NOTICE_HOURS` (48)
+  después de crearse. Los imprevistos se marcan como **emergencia**: se aceptan sin anticipación,
+  quedan registrados como tales y se avisan al instante.
+- **Reprogramar** un corte vuelve a avisar ("Corte reprogramado"); **cancelar** avisa solo a quienes
+  ya habían recibido el anuncio. Un corte en curso solo admite cambiar la hora de fin.
+- **Sin avisos duplicados:** cada aviso tiene una clave (`outage:<id>:<inicio>-<fin>` o
+  `:cancelled`) única por usuario y canal. Antes de enviar por un canal externo se "reserva" la
+  fila; si el envío se reintenta o corre en dos instancias, nadie recibe el mismo aviso dos veces.
+- **Canales como adaptadores** (`notifications/channels`): para integrar WhatsApp Business real
+  basta con reemplazar `WhatsAppChannel.send` por la llamada a la API de Meta.
+- **Web Push sin pasos manuales:** si `VAPID_*` está vacío, la API genera las claves al primer
+  arranque y las guarda en `system_settings`. Las suscripciones vencidas (404/410) se borran solas.
+  Al cerrar sesión, el dispositivo deja de recibir los avisos de esa cuenta (celulares compartidos).
+- **Hora local:** todo se muestra en hora de Lima (UTC−5 fijo, sin horario de verano) con
+  utilidades compartidas en `@aquagest/shared`, así el resultado no depende del reloj del equipo.
+- **Polígonos validados en la BD:** forma GeoJSON, coordenadas dentro del Perú (detecta
+  `[lat, lng]` invertidos), `ST_IsValid` (bordes que se cruzan) y sin superposición con otros
+  sectores (más de 100 m²).
 
 ### Decisiones técnicas
 
@@ -155,7 +194,7 @@ auditoría) será un módulo NestJS propio con controlador → servicio → Pris
 | `Suministro`            | Número de suministro del recibo, titular y sector                   |
 | `Sector`                | Barrio/zona con polígono (GeoJSON + geometría PostGIS)              |
 | `HorarioAbastecimiento` | Turnos de agua por día de la semana                                 |
-| `CorteProgramado`       | Cortes con control de aviso de 48 h (`notifiedAt`)                  |
+| `CorteProgramado`       | Cortes: emergencia, motivo de cancelación y aviso (`notifiedAt`)    |
 | `Incidencia`            | Reporte ciudadano con punto geográfico, cuadrilla y estado          |
 | `FotoIncidencia`        | Hasta 3 fotos por incidencia (clave en el almacenamiento)           |
 | `Reclamo`               | Reclamo formal con código, plazo (`dueDate`) y respuesta            |
@@ -165,6 +204,8 @@ auditoría) será un módulo NestJS propio con controlador → servicio → Pris
 | `Notificacion`          | Avisos por Web Push / WhatsApp (simulado) / in-app                  |
 | `Auditoria`             | Quién cambió qué y cuándo (antes/después en JSON)                   |
 | `RefreshToken`          | Sesiones: hash del refresh token, expiración, revocación y rotación |
+| `PushSubscription`      | Dispositivos suscritos a Web Push (varios por usuario)              |
+| `SystemSetting`         | Configuración persistente clave → JSON (claves VAPID)               |
 
 Estados de incidencia (propuestos): `REPORTADA → EN_REVISION → ASIGNADA → EN_ATENCION →
 RESUELTA / DESCARTADA`.
@@ -271,13 +312,55 @@ docker compose exec db psql -U aquagest -d aquagest -c \
   "SELECT action, entity, ip, created_at FROM auditoria ORDER BY created_at DESC LIMIT 10;"
 ```
 
+## Cómo probar la Fase 2
+
+**App ciudadana** (en el celular o con la vista móvil del navegador), con
+`ciudadano@aquagest.local` (vive en Taparachi):
+
+1. **Inicio:** la tarjeta "Agua hoy" dice si hay agua ahora, cuándo llega o el próximo turno; si
+   hay un corte próximo aparece un aviso. "Cambiar sector" permite elegirlo de la lista o con
+   "Usar mi ubicación" (GPS → `/sectors/locate`).
+2. **Horarios:** horario semanal de cualquier sector, con el día de hoy resaltado.
+3. **Cortes:** cortes de tu sector o de todos, y el mapa con los sectores afectados en rojo.
+4. **Avisos:** bandeja con los avisos de cortes (el número en rojo de la barra inferior son los
+   no leídos). "Activar avisos" pide permiso y registra el celular para Web Push.
+
+**Panel** con `supervisor@aquagest.local` (o `admin@…`):
+
+1. **Cortes → Programar corte:** con menos de 48 h de anticipación se rechaza (Sunass); marcando
+   "emergencia" se acepta. Al crear, reprogramar o cancelar, el ciudadano recibe el aviso al
+   instante. "Avisos" muestra cuántos usuarios se avisaron por canal.
+2. **Sectores → Editar** (ADMIN): mueve el polígono haciendo clic en el mapa o pegando GeoJSON. Un
+   polígono que se superpone con otro sector, que se cruza consigo mismo o con `[lat, lng]`
+   invertidos se rechaza con un mensaje claro.
+3. **Horario semanal** (ADMIN o SUPERVISOR): agrega turnos, "Copiar el lunes a todos los días" y
+   guarda; los turnos superpuestos se rechazan.
+
+**Probar Web Push de verdad:** abre http://localhost:8080 en **Chrome** (o en un celular
+apuntando a la IP de tu PC por HTTPS), entra como ciudadano, ve a **Avisos → Activar avisos** y
+luego **Enviar aviso de prueba**: llega como notificación del sistema aunque cierres la pestaña.
+Programa después un corte en Taparachi desde el panel y llegará igual.
+
+**WhatsApp simulado:** con `WHATSAPP_ENABLED=true` en `.env`, `docker compose up -d` y crea un
+corte; en `docker compose logs api` verás `[WhatsAppSimulado] → +51 951***04: Corte de agua…`.
+
+**Con la API:**
+
+```bash
+# Sector que contiene un punto (Plaza de Armas → Centro)
+curl "http://localhost:8080/api/sectors/locate?lat=-15.4935&lng=-70.1345"
+
+# Cortes próximos (público)
+curl "http://localhost:8080/api/outages?upcoming=true"
+```
+
 ## Hoja de ruta
 
 | Fase | Contenido                                                | Estado |
 | ---- | -------------------------------------------------------- | ------ |
 | 0    | Monorepo, Docker, BD, Prisma, seed de Juliaca            | ✅     |
 | 1    | Autenticación JWT (access + refresh) y roles             | ✅     |
-| 2    | Sectores, horarios, cortes programados y notificaciones  |        |
+| 2    | Sectores, horarios, cortes programados y notificaciones  | ✅     |
 | 3    | Incidencias con fotos, GPS y mapa                        |        |
 | 4    | Reclamos con código, línea de tiempo y control de plazos |        |
 | 5    | Lectura de medidor y consumo anómalo                     |        |

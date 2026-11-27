@@ -33,6 +33,27 @@ export const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_PATH: z.string().default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(5).default(5),
+
+  // Notificaciones
+  // Si se dejan vacías, la API genera claves VAPID al primer arranque y las
+  // guarda en la BD (tabla system_settings).
+  VAPID_PUBLIC_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
+  VAPID_PRIVATE_KEY: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined),
+  VAPID_SUBJECT: z.string().default('mailto:soporte@example.com'),
+  // Adaptador de WhatsApp simulado: solo registra en el log lo que enviaría.
+  WHATSAPP_ENABLED: booleanString,
+
+  // Tareas periódicas (estados de cortes y reintentos de avisos).
+  SCHEDULER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

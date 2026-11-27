@@ -11,6 +11,7 @@ function renderAt(path: string, auth: Partial<AuthContextValue>) {
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    updateProfile: vi.fn(),
     ...auth,
   };
   return render(

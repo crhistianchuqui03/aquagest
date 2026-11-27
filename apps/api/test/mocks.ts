@@ -13,10 +13,23 @@ export function createPrismaMock() {
   const prisma = {
     usuario: model('findFirst', 'findUnique', 'findMany', 'count', 'create', 'update'),
     rol: model('findUniqueOrThrow'),
-    sector: model('findFirst'),
+    sector: model('findFirst', 'findUnique', 'findMany', 'count', 'create', 'update'),
     suministro: model('findUnique', 'create', 'update'),
     refreshToken: model('findUnique', 'create', 'update', 'updateMany'),
     auditoria: model('create'),
+    corteProgramado: model('findUnique', 'findMany', 'count', 'create', 'update', 'updateMany'),
+    notificacion: model(
+      'createMany',
+      'create',
+      'update',
+      'updateMany',
+      'findMany',
+      'count',
+      'groupBy',
+    ),
+    horarioAbastecimiento: model('deleteMany', 'createMany', 'findMany'),
+    pushSubscription: model('findMany', 'upsert', 'deleteMany', 'updateMany'),
+    $queryRaw: jest.fn(),
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation((arg: unknown) =>
@@ -34,6 +47,9 @@ export function createConfigMock(values: Record<string, unknown> = {}) {
     REFRESH_TOKEN_TTL_DAYS: 7,
     CONSENT_VERSION: '2026-01',
     COOKIE_SECURE: false,
+    OUTAGE_NOTICE_HOURS: 48,
+    SCHEDULER_ENABLED: true,
+    WHATSAPP_ENABLED: false,
   };
   return {
     get: jest.fn((key: string) => ({ ...defaults, ...values })[key]),

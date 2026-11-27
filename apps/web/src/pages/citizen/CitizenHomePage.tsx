@@ -1,24 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
-import type { SectorOption } from '@aquagest/shared';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
+import { SectorPicker } from '../../components/SectorPicker';
+import { SupplyStatusCard } from '../../components/SupplyStatusCard';
+import { Button } from '../../components/ui';
 import { useT } from '../../i18n';
-import { apiFetch } from '../../lib/api';
+import { formatLongDate, formatTimeRange } from '../../lib/format';
+import { useSectorDetail, useUpcomingOutages } from '../../lib/queries';
 
-const FEATURES = ['schedules', 'outages', 'report', 'claims', 'meter'] as const;
+/** Funciones que se habilitan en las fases 3 a 5. */
+const COMING_SOON = ['report', 'claims', 'meter'] as const;
 
-/** Inicio de la app ciudadana. Las funciones se habilitan en las fases 2 a 5. */
 export function CitizenHomePage() {
   const t = useT();
   const { user } = useAuth();
-  const sectors = useQuery({
-    queryKey: ['sectors', 'options'],
-    queryFn: () => apiFetch<SectorOption[]>('/sectors/options'),
-    staleTime: 10 * 60_000,
-    enabled: Boolean(user?.sectorId),
-  });
-  const sector = sectors.data?.find((s) => s.id === user?.sectorId);
+  const [changing, setChanging] = useState(false);
+  const sector = useSectorDetail(user?.sectorId);
+  const outages = useUpcomingOutages(user?.sectorId);
 
   if (!user) return null;
+  const next = outages.data?.items.find((o) => o.status === 'PROGRAMADO');
+
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -26,15 +28,47 @@ export function CitizenHomePage() {
         <p className="mt-1 text-lg text-slate-700">{t('citizen.intro')}</p>
       </div>
 
-      <section className="rounded-xl border-2 border-agua-600 bg-agua-50 p-4">
-        <h2 className="font-semibold text-agua-900">{t('citizen.mySector')}</h2>
-        <p className="text-xl">
-          {user.sectorId ? (sector?.name ?? t('common.loading')) : t('citizen.noSector')}
-        </p>
-      </section>
+      {!user.sectorId || changing ? (
+        <section className="rounded-xl border-2 border-agua-600 p-4">
+          <h2 className="mb-3 text-lg font-semibold">
+            {user.sectorId ? t('citizen.changeSector') : t('citizen.chooseSector')}
+          </h2>
+          <SectorPicker onDone={() => setChanging(false)} />
+        </section>
+      ) : (
+        <>
+          {sector.data && (
+            <SupplyStatusCard
+              sectorName={sector.data.name}
+              schedules={sector.data.schedules}
+              outages={outages.data?.items}
+            />
+          )}
+
+          {next && (
+            <section role="alert" className="rounded-xl border-2 border-amber-600 bg-amber-50 p-4">
+              <h2 className="font-semibold text-amber-900">
+                {next.isEmergency ? t('citizen.emergencyOutage') : t('citizen.upcomingOutage')}
+              </h2>
+              <p className="mt-1 text-xl font-bold">{formatLongDate(next.startsAt)}</p>
+              <p className="text-lg">{formatTimeRange(next.startsAt, next.endsAt)}</p>
+              <Link
+                to="/app/cortes"
+                className="mt-2 inline-block font-semibold text-agua-700 underline"
+              >
+                {t('citizen.seeOutages')}
+              </Link>
+            </section>
+          )}
+
+          <Button variant="secondary" onClick={() => setChanging(true)}>
+            {t('citizen.changeSector')}
+          </Button>
+        </>
+      )}
 
       <ul className="grid grid-cols-1 gap-3">
-        {FEATURES.map((key) => (
+        {COMING_SOON.map((key) => (
           <li
             key={key}
             className="flex items-center justify-between rounded-xl border-2 border-slate-300 p-4"

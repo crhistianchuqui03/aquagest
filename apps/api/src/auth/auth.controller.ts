@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
@@ -20,6 +21,7 @@ import type { Env } from '../config/env';
 import { AuthService, type SessionResult } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 export const REFRESH_COOKIE = 'aquagest_rt';
 /** La cookie solo viaja a las rutas de autenticación. */
@@ -89,6 +91,17 @@ export class AuthController {
   @ApiOperation({ summary: 'Datos del usuario autenticado' })
   me(@CurrentUser() user: RequestUser): Promise<AuthUser> {
     return this.auth.me(user.id);
+  }
+
+  @Patch('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Actualiza mi sector o mi celular' })
+  updateMe(
+    @CurrentUser() user: RequestUser,
+    @Body() dto: UpdateProfileDto,
+    @Req() req: Request,
+  ): Promise<AuthUser> {
+    return this.auth.updateProfile(user.id, dto, getRequestMeta(req));
   }
 
   private respond(res: Response, { session, refresh }: SessionResult): AuthSession {

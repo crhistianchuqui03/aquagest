@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { toAuthUser, type UserWithRole } from '../users/user.mapper';
 import type { LoginDto } from './dto/login.dto';
 import type { RegisterDto } from './dto/register.dto';
+import type { UpdateProfileDto } from './dto/update-profile.dto';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password';
 import { TokenService, type IssuedRefreshToken } from './token.service';
 
@@ -160,6 +161,46 @@ export class AuthService {
     });
     if (!user || !user.isActive) throw new UnauthorizedException('Sesión inválida o expirada');
     return toAuthUser(user);
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto, meta: RequestMeta): Promise<AuthUser> {
+    if (dto.sectorId) {
+      const sector = await this.prisma.sector.findFirst({
+        where: { id: dto.sectorId, isActive: true },
+        select: { id: true },
+      });
+      if (!sector) throw new BadRequestException('El sector seleccionado no existe');
+    }
+    const before = await this.prisma.usuario.findUnique({
+      where: { id: userId },
+      include: { role: true },
+    });
+    if (!before || !before.isActive) throw new UnauthorizedException('Sesión inválida o expirada');
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.usuario.update({
+        where: { id: userId },
+        data: {
+          ...(dto.sectorId !== undefined ? { sectorId: dto.sectorId } : {}),
+          ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        },
+        include: { role: true },
+      });
+      const after = toAuthUser(updated);
+      await this.audit.log(
+        {
+          userId,
+          action: 'ACTUALIZAR_PERFIL',
+          entity: 'Usuario',
+          entityId: userId,
+          before: { ...toAuthUser(before) },
+          after: { ...after },
+          meta,
+        },
+        tx,
+      );
+      return after;
+    });
   }
 
   private async createSession(user: UserWithRole, meta: RequestMeta): Promise<SessionResult> {

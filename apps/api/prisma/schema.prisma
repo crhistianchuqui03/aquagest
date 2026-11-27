@@ -126,16 +126,17 @@ model Usuario {
   role   Rol     @relation(fields: [roleId], references: [id])
   sector Sector? @relation(fields: [sectorId], references: [id], onDelete: SetNull)
 
-  supplies           Suministro[]
-  reportedIncidents  Incidencia[]      @relation("IncidentReporter")
-  claims             Reclamo[]         @relation("ClaimOwner")
-  assignedClaims     Reclamo[]         @relation("ClaimAssignee")
-  meterReadings      LecturaMedidor[]
-  notifications      Notificacion[]
-  statusChanges      HistorialEstado[]
-  auditLogs          Auditoria[]
-  createdOutages     CorteProgramado[]
-  refreshTokens      RefreshToken[]
+  supplies          Suministro[]
+  reportedIncidents Incidencia[]       @relation("IncidentReporter")
+  claims            Reclamo[]          @relation("ClaimOwner")
+  assignedClaims    Reclamo[]          @relation("ClaimAssignee")
+  meterReadings     LecturaMedidor[]
+  notifications     Notificacion[]
+  statusChanges     HistorialEstado[]
+  auditLogs         Auditoria[]
+  createdOutages    CorteProgramado[]
+  refreshTokens     RefreshToken[]
+  pushSubscriptions PushSubscription[]
 
   @@index([roleId])
   @@index([sectorId])
@@ -173,7 +174,7 @@ model Sector {
   isActive    Boolean @default(true) @map("is_active")
 
   // Polígono en GeoJSON (fuente de verdad editable desde el panel).
-  boundaryGeoJson Json? @map("boundary_geojson")
+  boundaryGeoJson Json?                                        @map("boundary_geojson")
   // Geometría PostGIS derivada por trigger desde boundary_geojson.
   geom            Unsupported("geometry(MultiPolygon, 4326)")?
 
@@ -212,15 +213,18 @@ model HorarioAbastecimiento {
 }
 
 model CorteProgramado {
-  id          String       @id @default(uuid()) @db.Uuid
-  sectorId    String       @map("sector_id") @db.Uuid
-  startsAt    DateTime     @map("starts_at")
-  endsAt      DateTime     @map("ends_at")
-  reason      String
-  status      OutageStatus @default(PROGRAMADO)
+  id           String       @id @default(uuid()) @db.Uuid
+  sectorId     String       @map("sector_id") @db.Uuid
+  startsAt     DateTime     @map("starts_at")
+  endsAt       DateTime     @map("ends_at")
+  reason       String
+  status       OutageStatus @default(PROGRAMADO)
+  // Corte imprevisto: no exige las 48 h de anticipación y queda registrado como tal.
+  isEmergency  Boolean      @default(false) @map("is_emergency")
+  cancelReason String?      @map("cancel_reason")
   // Momento en que se enviaron los avisos (control de las 48 h Sunass).
-  notifiedAt  DateTime?    @map("notified_at")
-  createdById String?      @map("created_by_id") @db.Uuid
+  notifiedAt   DateTime?    @map("notified_at")
+  createdById  String?      @map("created_by_id") @db.Uuid
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -235,12 +239,12 @@ model CorteProgramado {
 }
 
 model Suministro {
-  id         String  @id @default(uuid()) @db.Uuid
+  id       String  @id @default(uuid()) @db.Uuid
   // Número de suministro impreso en el recibo.
-  number     String  @unique @db.VarChar(20)
-  address    String?
-  ownerId    String? @map("owner_id") @db.Uuid
-  sectorId   String? @map("sector_id") @db.Uuid
+  number   String  @unique @db.VarChar(20)
+  address  String?
+  ownerId  String? @map("owner_id") @db.Uuid
+  sectorId String? @map("sector_id") @db.Uuid
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -273,9 +277,9 @@ model Cuadrilla {
 }
 
 model Incidencia {
-  id          String         @id @default(uuid()) @db.Uuid
+  id          String                                @id @default(uuid()) @db.Uuid
   type        IncidentType
-  status      IncidentStatus @default(REPORTADA)
+  status      IncidentStatus                        @default(REPORTADA)
   description String
   latitude    Float
   longitude   Float
@@ -311,12 +315,12 @@ model Incidencia {
 }
 
 model FotoIncidencia {
-  id           String @id @default(uuid()) @db.Uuid
-  incidentId   String @map("incident_id") @db.Uuid
+  id         String @id @default(uuid()) @db.Uuid
+  incidentId String @map("incident_id") @db.Uuid
   // Clave en el almacenamiento (disco local o bucket S3/MinIO).
-  storageKey   String @map("storage_key")
-  mimeType     String @map("mime_type") @db.VarChar(50)
-  sizeBytes    Int    @map("size_bytes")
+  storageKey String @map("storage_key")
+  mimeType   String @map("mime_type") @db.VarChar(50)
+  sizeBytes  Int    @map("size_bytes")
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -418,15 +422,18 @@ model LecturaMedidor {
 // --------------------- Notificaciones y auditoría --------------------
 
 model Notificacion {
-  id       String              @id @default(uuid()) @db.Uuid
-  userId   String              @map("user_id") @db.Uuid
-  channel  NotificationChannel
-  status   NotificationStatus  @default(PENDIENTE)
-  title    String              @db.VarChar(150)
-  body     String
-  data     Json?
-  outageId String?             @map("outage_id") @db.Uuid
-  error    String?
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  channel   NotificationChannel
+  status    NotificationStatus  @default(PENDIENTE)
+  title     String              @db.VarChar(150)
+  body      String
+  data      Json?
+  outageId  String?             @map("outage_id") @db.Uuid
+  error     String?
+  // Identifica el evento avisado (p. ej. "outage:<id>:created"). Junto con
+  // usuario y canal evita enviar dos veces el mismo aviso, aunque se reintente.
+  dedupeKey String              @map("dedupe_key") @db.VarChar(120)
 
   sentAt    DateTime? @map("sent_at")
   readAt    DateTime? @map("read_at")
@@ -435,11 +442,39 @@ model Notificacion {
   user   Usuario          @relation(fields: [userId], references: [id], onDelete: Cascade)
   outage CorteProgramado? @relation(fields: [outageId], references: [id], onDelete: SetNull)
 
-  // Evita avisar dos veces el mismo corte al mismo usuario por el mismo canal.
-  @@unique([outageId, userId, channel])
-  @@index([userId, createdAt])
+  @@unique([userId, channel, dedupeKey])
+  @@index([userId, channel, createdAt])
+  @@index([outageId])
   @@index([status])
   @@map("notificaciones")
+}
+
+// Suscripción Web Push de un navegador/dispositivo (un usuario puede tener varias).
+model PushSubscription {
+  id        String  @id @default(uuid()) @db.Uuid
+  userId    String  @map("user_id") @db.Uuid
+  endpoint  String  @unique
+  p256dh    String  @db.VarChar(200)
+  auth      String  @db.VarChar(100)
+  userAgent String? @map("user_agent")
+
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  user Usuario @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+// Configuración del sistema que se genera o edita en tiempo de ejecución
+// (p. ej. las claves VAPID de Web Push).
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }
 
 // Registro inmutable de quién cambió qué y cuándo.

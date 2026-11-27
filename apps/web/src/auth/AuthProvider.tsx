@@ -16,6 +16,7 @@ import {
   refreshSession,
   setSessionListener,
 } from '../lib/api';
+import { disablePush, pushSupported } from '../lib/push';
 
 export interface RegisterInput {
   dni: string;
@@ -37,6 +38,7 @@ export interface AuthContextValue {
   login: (identifier: string, password: string) => Promise<AuthUser>;
   register: (input: RegisterInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  updateProfile: (input: { sectorId?: string | null; phone?: string }) => Promise<AuthUser>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -83,6 +85,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
+      // En un celular compartido, este dispositivo deja de recibir los avisos de la cuenta.
+      if (pushSupported()) await disablePush().catch(() => undefined);
       await apiFetch<void>('/auth/logout', { method: 'POST' });
     } finally {
       applySession(null);
@@ -90,9 +94,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient]);
 
+  const updateProfile = useCallback(async (input: { sectorId?: string | null; phone?: string }) => {
+    const updated = await apiFetch<AuthUser>('/auth/me', { method: 'PATCH', body: input });
+    setUser(updated);
+    return updated;
+  }, []);
+
   const value = useMemo(
-    () => ({ status, user, login, register, logout }),
-    [status, user, login, register, logout],
+    () => ({ status, user, login, register, logout, updateProfile }),
+    [status, user, login, register, logout, updateProfile],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

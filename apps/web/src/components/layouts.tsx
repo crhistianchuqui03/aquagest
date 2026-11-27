@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useT } from '../i18n';
+import { useUnreadCount } from '../lib/queries';
 import { Button, cx } from './ui';
 
 function SkipLink() {
@@ -33,8 +34,15 @@ function LogoutButton() {
 /** Layout móvil de la app ciudadana. */
 export function CitizenLayout() {
   const t = useT();
+  const unread = useUnreadCount(true).data?.count ?? 0;
+  const tabs = [
+    { to: '/app', label: t('citizen.nav.home'), end: true },
+    { to: '/app/horarios', label: t('citizen.nav.schedules'), end: false },
+    { to: '/app/cortes', label: t('citizen.nav.outages'), end: false },
+    { to: '/app/avisos', label: t('citizen.nav.notifications'), end: false, badge: unread },
+  ];
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white pb-20">
       <SkipLink />
       <header className="flex items-center justify-between gap-3 bg-agua-900 px-4 py-3 text-white">
         <span className="text-2xl font-bold">{t('app.name')}</span>
@@ -43,6 +51,35 @@ export function CitizenLayout() {
       <main id="contenido" className="mx-auto max-w-xl p-4">
         <Outlet />
       </main>
+      {/* Navegación inferior: al alcance del pulgar en el celular. */}
+      <nav
+        aria-label={t('app.name')}
+        className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-4 border-t-2 border-slate-300 bg-white"
+      >
+        {tabs.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end={tab.end}
+            className={({ isActive }) =>
+              cx(
+                'relative flex min-h-16 items-center justify-center px-1 text-center text-base font-semibold',
+                isActive ? 'bg-agua-700 text-white' : 'text-agua-900',
+              )
+            }
+          >
+            {tab.label}
+            {Boolean(tab.badge) && (
+              <span
+                aria-label={`${tab.badge} ${t('notifications.unread')}`}
+                className="absolute right-2 top-1 rounded-full bg-red-700 px-2 text-sm text-white"
+              >
+                {tab.badge}
+              </span>
+            )}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }
@@ -53,6 +90,8 @@ export function PanelLayout() {
   const t = useT();
   const links = [
     { to: '/panel', label: t('panel.nav.home'), end: true, visible: true },
+    { to: '/panel/sectores', label: t('panel.nav.sectors'), end: false, visible: true },
+    { to: '/panel/cortes', label: t('panel.nav.outages'), end: false, visible: true },
     {
       to: '/panel/usuarios',
       label: t('panel.nav.users'),

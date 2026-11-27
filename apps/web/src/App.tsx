@@ -3,9 +3,15 @@ import { STAFF_ROLES } from '@aquagest/shared';
 import { ProtectedRoute, PublicOnlyRoute } from './auth/routes';
 import { CitizenLayout, PanelLayout } from './components/layouts';
 import { CitizenHomePage } from './pages/citizen/CitizenHomePage';
+import { NotificationsPage } from './pages/citizen/NotificationsPage';
+import { OutagesPage } from './pages/citizen/OutagesPage';
+import { SchedulesPage } from './pages/citizen/SchedulesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { OutagesAdminPage } from './pages/panel/OutagesAdminPage';
 import { PanelHomePage } from './pages/panel/PanelHomePage';
+import { SectorEditorPage } from './pages/panel/SectorEditorPage';
+import { SectorsAdminPage } from './pages/panel/SectorsAdminPage';
 import { UsersPage } from './pages/panel/UsersPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -53,6 +59,9 @@ export function App() {
         }
       >
         <Route index element={<CitizenHomePage />} />
+        <Route path="horarios" element={<SchedulesPage />} />
+        <Route path="cortes" element={<OutagesPage />} />
+        <Route path="avisos" element={<NotificationsPage />} />
       </Route>
 
       <Route
@@ -64,6 +73,10 @@ export function App() {
         }
       >
         <Route index element={<PanelHomePage />} />
+        <Route path="sectores" element={<SectorsAdminPage />} />
+        <Route path="sectores/nuevo" element={<SectorEditorPage />} />
+        <Route path="sectores/:id" element={<SectorEditorPage />} />
+        <Route path="cortes" element={<OutagesAdminPage />} />
         <Route
           path="usuarios"
           element={

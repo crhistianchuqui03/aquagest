@@ -123,3 +123,75 @@ export interface HealthStatus {
   postgis: string | null;
   timestamp: string;
 }
+
+// ---------------------- Sectores, horarios y cortes ---------------------
+
+export * from './time';
+
+export const NOTIFICATION_CHANNELS = ['WEB_PUSH', 'WHATSAPP', 'IN_APP'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+/** Geometrías admitidas para el límite de un sector (coordenadas [lng, lat]). */
+export type SectorBoundary =
+  | { type: 'Polygon'; coordinates: number[][][] }
+  | { type: 'MultiPolygon'; coordinates: number[][][][] };
+
+export interface ScheduleItem {
+  id?: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  notes?: string | null;
+}
+
+export interface SectorDetail {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  boundary: SectorBoundary | null;
+  schedules: ScheduleItem[];
+}
+
+/** Sector para mapas públicos (GeoJSON Feature). */
+export interface SectorFeature {
+  type: 'Feature';
+  geometry: SectorBoundary;
+  properties: { id: string; code: string; name: string };
+}
+
+export interface SectorFeatureCollection {
+  type: 'FeatureCollection';
+  features: SectorFeature[];
+}
+
+export interface Outage {
+  id: string;
+  sectorId: string;
+  sectorName: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string;
+  status: OutageStatus;
+  isEmergency: boolean;
+  cancelReason: string | null;
+  notifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  /** Ruta de la app a la que lleva el aviso (p. ej. /app/cortes). */
+  url: string | null;
+  outageId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface PushConfig {
+  enabled: boolean;
+  publicKey: string | null;
+}
