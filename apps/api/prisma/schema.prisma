@@ -362,12 +362,29 @@ model Reclamo {
   supply        Suministro?       @relation(fields: [supplyId], references: [id], onDelete: SetNull)
   sector        Sector?           @relation(fields: [sectorId], references: [id], onDelete: SetNull)
   statusHistory HistorialEstado[]
+  attachments   AdjuntoReclamo[]
 
   @@index([ownerId, createdAt])
   @@index([status, dueDate])
   @@index([assignedToId])
   @@index([sectorId])
   @@map("reclamos")
+}
+
+// Foto del recibo u otro documento adjunto a un reclamo (sin metadatos).
+model AdjuntoReclamo {
+  id         String @id @default(uuid()) @db.Uuid
+  claimId    String @map("claim_id") @db.Uuid
+  storageKey String @map("storage_key")
+  mimeType   String @map("mime_type") @db.VarChar(50)
+  sizeBytes  Int    @map("size_bytes")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  claim Reclamo @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@map("adjuntos_reclamo")
 }
 
 // Historial de estados (línea de tiempo) para reclamos e incidencias.

@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { ClaimsModule } from './claims/claims.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv, type Env } from './config/env';
@@ -43,6 +44,7 @@ import { UsersModule } from './users/users.module';
     NotificationsModule,
     OutagesModule,
     IncidentsModule,
+    ClaimsModule,
   ],
   providers: [
     // El orden importa: límite de peticiones → autenticación → roles.

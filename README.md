@@ -3,9 +3,9 @@
 Plataforma de gestión del servicio de agua para la **EPS SEDA Juliaca** (Juliaca, Puno, Perú).
 PWA con dos frentes: **App Ciudadana** (móvil primero) y **Panel de Operaciones** (escritorio).
 
-> Estado: **Fase 3** completada — incidencias con fotos, GPS y mapa; bandeja del panel con
-> estados, cuadrillas y comentarios internos. Fases anteriores: sectores, horarios, cortes y avisos
-> (2); autenticación y roles (1); monorepo, Docker, PostGIS, Prisma y seed (0).
+> Estado: **Fase 4** completada — reclamos formales con código de seguimiento, plazo de 15 días
+> hábiles (feriados del Perú), línea de tiempo, responsable y respuesta formal. Fases anteriores:
+> incidencias (3); sectores, horarios, cortes y avisos (2); autenticación y roles (1); base (0).
 
 ---
 
@@ -85,6 +85,7 @@ aquagest/
 │       │   ├── settings/     # configuración persistente (claves VAPID)
 │       │   ├── storage/      # fotos: driver local o S3/MinIO, validación y limpieza de EXIF
 │       │   ├── incidents/    # incidencias, estados, cuadrillas y comentarios internos
+│       │   ├── claims/       # reclamos, plazos, respuesta formal y suministros del ciudadano
 │       │   └── health/       # /api/health
 │       └── test/             # utilidades de prueba (mocks)
 ├── packages/shared/      # enums, constantes de negocio y tipos compartidos
@@ -218,6 +219,32 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
 - **Almacenamiento intercambiable:** `STORAGE_DRIVER=s3` (MinIO/AWS S3) o `local` (disco); el resto
   del código solo usa la interfaz `StorageDriver`.
 
+### Reclamos y plazos
+
+```
+ Ciudadano: categoría + suministro + asunto + detalle + hasta 2 fotos del recibo
+       │  POST /api/claims → código AQG-AAAA-NNNNNN (correlativo de la BD) + fecha límite
+       ▼
+ RECIBIDO ──▶ EN_REVISION ──▶ EN_ATENCION ──┐
+     └─────────────┴──────────────┴────────▶ RESUELTO / RECHAZADO (solo con respuesta formal)
+ Supervisión asigna un responsable · cada paso queda en el historial, la auditoría y avisa al ciudadano
+```
+
+- **Plazo en días hábiles** (`CLAIM_RESPONSE_BUSINESS_DAYS`, 15 por defecto): el día de
+  presentación no cuenta; vence al final del día N en hora de Lima. No cuentan sábados, domingos
+  ni feriados nacionales 2026-2027 (`PERU_HOLIDAYS` en `@aquagest/shared`). Los feriados regionales
+  se agregan con `CLAIM_EXTRA_HOLIDAYS=2026-11-04,…`. **SEDA debe revisar la lista cada año.**
+- **Vencidos:** un reclamo en trámite con la fecha pasada se marca como vencido y muestra los días
+  hábiles de retraso (si vence un viernes, el sábado ya cuenta como −1). El panel tiene la pestaña
+  "Vencidos" y ordena por plazo.
+- **Respuesta formal:** cerrar exige un texto de 20+ caracteres que el ciudadano recibe tal cual;
+  un reclamo cerrado no se reabre (un problema nuevo es un reclamo nuevo). La auditoría guarda si
+  se respondió dentro del plazo (`onTime`).
+- **Privacidad:** el ciudadano solo ve sus reclamos (404 para los demás), sin notas internas ni el
+  nombre del responsable; el personal ve los datos de contacto para comunicarse.
+- **Suministros:** `GET/POST /supplies/mine` permite agregar el número del recibo; uno ya asociado
+  a otra cuenta no se puede tomar.
+
 ### Modelo de datos
 
 | Entidad                 | Propósito                                                           |
@@ -230,6 +257,7 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
 | `Incidencia`            | Reporte con N.º visible, punto geográfico, cuadrilla y estado       |
 | `FotoIncidencia`        | Hasta 3 fotos por incidencia (clave en el almacenamiento)           |
 | `Reclamo`               | Reclamo formal con código, plazo (`dueDate`) y respuesta            |
+| `AdjuntoReclamo`        | Fotos del recibo adjuntas a un reclamo (sin metadatos)              |
 | `HistorialEstado`       | Línea de tiempo de reclamos e incidencias (+ comentarios internos)  |
 | `Cuadrilla`             | Equipos de campo                                                    |
 | `LecturaMedidor`        | Lecturas con foto y resultado del análisis de consumo anómalo       |
@@ -421,6 +449,37 @@ curl "http://localhost:8080/api/incidents/map?open=true"
 
 Las fotos quedan en el bucket `aquagest-fotos` de MinIO (consola en http://localhost:9101).
 
+## Cómo probar la Fase 4
+
+**App ciudadana** (vista móvil), con `ciudadano@aquagest.local`:
+
+1. **Reclamos → Nuevo reclamo:** elige la categoría, el suministro (o agrega uno), escribe asunto y
+   detalle, adjunta fotos del recibo y envía. Verás el **código** (p. ej. `AQG-2026-000002`) y la
+   fecha límite.
+2. Abre el reclamo: recuadro del **plazo** ("Quedan 15 días hábiles"), línea de tiempo y, cuando
+   SEDA responda, la **respuesta formal**. Cada cambio llega a **Avisos**.
+
+**Panel** con `supervisor@aquagest.local` (y luego `operador@aquagest.local`):
+
+1. **Reclamos:** pestañas En trámite, Vencidos, Asignados a mí, Cerrados y Todos; la tabla se
+   ordena por plazo. Busca por código, asunto o DNI.
+2. Elige un reclamo, asígnalo a **Rosa Huanca Ccama** (operadora). Entra como operadora: aparece
+   en "Asignados a mí" y recibió un aviso.
+3. Pásalo a **En revisión** con una nota, escribe la **respuesta formal** y pulsa **Resolver y
+   notificar** (o Rechazar). El ciudadano recibe el aviso y ve la respuesta.
+
+**Con la API:**
+
+```bash
+curl -X POST http://localhost:8080/api/claims -H "Authorization: Bearer $TOKEN" \
+  -F category=FACTURACION -F "subject=Recibo elevado" \
+  -F "description=El recibo llegó por el doble de lo habitual sin cambios." \
+  -F "attachments=@recibo.jpg"
+
+# Vencidos (personal)
+curl "http://localhost:8080/api/claims?overdue=true" -H "Authorization: Bearer $TOKEN"
+```
+
 ## Hoja de ruta
 
 | Fase | Contenido                                                | Estado |
@@ -429,7 +488,7 @@ Las fotos quedan en el bucket `aquagest-fotos` de MinIO (consola en http://local
 | 1    | Autenticación JWT (access + refresh) y roles             | ✅     |
 | 2    | Sectores, horarios, cortes programados y notificaciones  | ✅     |
 | 3    | Incidencias con fotos, GPS y mapa                        | ✅     |
-| 4    | Reclamos con código, línea de tiempo y control de plazos |        |
+| 4    | Reclamos con código, línea de tiempo y control de plazos | ✅     |
 | 5    | Lectura de medidor y consumo anómalo                     |        |
 | 6    | Dashboard, exportación CSV y auditoría                   |        |
 | 7    | PWA offline, pruebas, documentación y guía de despliegue |        |

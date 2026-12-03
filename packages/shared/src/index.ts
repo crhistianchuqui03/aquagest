@@ -282,3 +282,81 @@ export interface Crew {
   isActive: boolean;
   openIncidents: number;
 }
+
+// ------------------------------- Reclamos --------------------------------
+
+export * from './business-days';
+
+/** Estados en trámite: aún cuentan para el plazo de respuesta. */
+export const OPEN_CLAIM_STATUSES: readonly ClaimStatus[] = [
+  'RECIBIDO',
+  'EN_REVISION',
+  'EN_ATENCION',
+];
+
+/**
+ * Avance del trámite. Resuelto y Rechazado no están aquí: se llega a ellos
+ * solo con una respuesta formal, desde cualquier estado en trámite.
+ */
+export const CLAIM_STATUS_FLOW: Record<ClaimStatus, readonly ClaimStatus[]> = {
+  RECIBIDO: ['EN_REVISION'],
+  EN_REVISION: ['EN_ATENCION'],
+  EN_ATENCION: [],
+  RESUELTO: [],
+  RECHAZADO: [],
+};
+
+export const isClaimOpen = (status: ClaimStatus): boolean => OPEN_CLAIM_STATUSES.includes(status);
+
+export interface ClaimHistoryItem {
+  id: string;
+  fromStatus: ClaimStatus | null;
+  toStatus: ClaimStatus;
+  comment: string | null;
+  isInternal: boolean;
+  changedBy: string | null;
+  createdAt: string;
+}
+
+export interface ClaimSummary {
+  id: string;
+  code: string;
+  category: ClaimCategory;
+  status: ClaimStatus;
+  subject: string;
+  supplyNumber: string | null;
+  createdAt: string;
+  dueDate: string;
+  /** Días hábiles restantes (negativo = vencido); null si ya está cerrado. */
+  businessDaysLeft: number | null;
+  overdue: boolean;
+  respondedAt: string | null;
+  assignedToId: string | null;
+  assignedToName: string | null;
+  /** Solo para el personal. */
+  ownerName: string | null;
+}
+
+export interface ClaimDetail extends ClaimSummary {
+  description: string;
+  sectorName: string | null;
+  response: string | null;
+  closedAt: string | null;
+  history: ClaimHistoryItem[];
+  attachments: { id: string; mimeType: string; sizeBytes: number }[];
+  /** Solo para el personal: datos de contacto del ciudadano. */
+  owner: { name: string; dni: string; phone: string; email: string } | null;
+}
+
+export interface SupplySummary {
+  id: string;
+  number: string;
+  address: string | null;
+  sectorName: string | null;
+}
+
+export interface StaffOption {
+  id: string;
+  name: string;
+  role: RoleName;
+}

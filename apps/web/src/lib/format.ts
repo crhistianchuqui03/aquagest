@@ -42,3 +42,9 @@ export function formatTimeRange(startIso: string, endIso: string): string {
     ? `${start.time} – ${end.time}`
     : `${start.time} – ${formatShortDate(endIso)} ${end.time}`;
 }
+
+/** "jueves 17 de diciembre": para usar dentro de una frase. */
+export const formatDateInline = (iso: string): string => {
+  const text = formatLongDate(iso);
+  return text.charAt(0).toLowerCase() + text.slice(1);
+};

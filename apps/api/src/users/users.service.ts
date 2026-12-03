@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import type { Paginated, UserSummary } from '@aquagest/shared';
+import { Prisma, type RoleName } from '@prisma/client';
+import { STAFF_ROLES, type Paginated, type StaffOption, type UserSummary } from '@aquagest/shared';
 import { AuditService } from '../audit/audit.service';
 import { hashPassword } from '../auth/password';
 import { TokenService } from '../auth/token.service';
@@ -22,6 +22,16 @@ export class UsersService {
     private readonly audit: AuditService,
     private readonly tokens: TokenService,
   ) {}
+
+  /** Personal activo, para elegir responsables (reclamos). */
+  async staffOptions(): Promise<StaffOption[]> {
+    const rows = await this.prisma.usuario.findMany({
+      where: { isActive: true, role: { name: { in: [...STAFF_ROLES] as RoleName[] } } },
+      select: { id: true, firstName: true, lastName: true, role: { select: { name: true } } },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    });
+    return rows.map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`, role: u.role.name }));
+  }
 
   async list(query: ListUsersQueryDto): Promise<Paginated<UserSummary>> {
     const where: Prisma.UsuarioWhereInput = {

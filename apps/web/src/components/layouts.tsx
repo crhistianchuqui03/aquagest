@@ -37,9 +37,9 @@ export function CitizenLayout() {
   const unread = useUnreadCount(true).data?.count ?? 0;
   const tabs = [
     { to: '/app', label: t('citizen.nav.home'), end: true },
-    { to: '/app/horarios', label: t('citizen.nav.schedules'), end: false },
     { to: '/app/cortes', label: t('citizen.nav.outages'), end: false },
     { to: '/app/reportar', label: t('citizen.nav.report'), end: false },
+    { to: '/app/reclamos', label: t('citizen.nav.claims'), end: false },
     { to: '/app/avisos', label: t('citizen.nav.notifications'), end: false, badge: unread },
   ];
   return (
@@ -64,7 +64,7 @@ export function CitizenLayout() {
             end={tab.end}
             className={({ isActive }) =>
               cx(
-                'relative flex min-h-16 items-center justify-center px-1 text-center text-base font-semibold',
+                'relative flex min-h-16 items-center justify-center px-0.5 text-center text-sm leading-tight font-semibold',
                 isActive ? 'bg-agua-700 text-white' : 'text-agua-900',
               )
             }
@@ -94,6 +94,7 @@ export function PanelLayout() {
     { to: '/panel/sectores', label: t('panel.nav.sectors'), end: false, visible: true },
     { to: '/panel/cortes', label: t('panel.nav.outages'), end: false, visible: true },
     { to: '/panel/incidencias', label: t('panel.nav.incidents'), end: false, visible: true },
+    { to: '/panel/reclamos', label: t('panel.nav.claims'), end: false, visible: true },
     {
       to: '/panel/cuadrillas',
       label: t('panel.nav.crews'),

@@ -9,12 +9,13 @@ import { formatLongDate, formatTimeRange } from '../../lib/format';
 import { useSectorDetail, useUpcomingOutages } from '../../lib/queries';
 
 /** Funciones que se habilitan en las fases 3 a 5. */
-const COMING_SOON = ['claims', 'meter'] as const;
+const COMING_SOON = ['meter'] as const;
 
 const QUICK_LINKS = [
   { to: '/app/reportar', key: 'citizen.features.report', primary: true },
   { to: '/app/mis-reportes', key: 'citizen.myReports', primary: false },
   { to: '/app/incidencias', key: 'citizen.incidentsMap', primary: false },
+  { to: '/app/horarios', key: 'citizen.schedulesLink', primary: false },
 ] as const;
 
 export function CitizenHomePage() {

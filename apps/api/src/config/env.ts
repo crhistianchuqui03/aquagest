@@ -26,6 +26,17 @@ export const envSchema = z.object({
 
   // Reglas de negocio
   CLAIM_RESPONSE_BUSINESS_DAYS: z.coerce.number().int().positive().default(15),
+  // Feriados regionales o días no laborables extra (AAAA-MM-DD separados por coma).
+  CLAIM_EXTRA_HOLIDAYS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'fecha AAAA-MM-DD'))),
   ANOMALY_THRESHOLD_PERCENT: z.coerce.number().positive().default(40),
   OUTAGE_NOTICE_HOURS: z.coerce.number().int().positive().default(48),
 

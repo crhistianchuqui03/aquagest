@@ -11,10 +11,18 @@ const model = (...methods: string[]): MockModel =>
 /** Prisma simulado: $transaction ejecuta el callback con el mismo mock. */
 export function createPrismaMock() {
   const prisma = {
-    usuario: model('findFirst', 'findUnique', 'findMany', 'count', 'create', 'update'),
+    usuario: model(
+      'findFirst',
+      'findUnique',
+      'findUniqueOrThrow',
+      'findMany',
+      'count',
+      'create',
+      'update',
+    ),
     rol: model('findUniqueOrThrow'),
     sector: model('findFirst', 'findUnique', 'findMany', 'count', 'create', 'update'),
-    suministro: model('findUnique', 'create', 'update'),
+    suministro: model('findUnique', 'findFirst', 'findMany', 'create', 'update'),
     refreshToken: model('findUnique', 'create', 'update', 'updateMany'),
     auditoria: model('create'),
     corteProgramado: model('findUnique', 'findMany', 'count', 'create', 'update', 'updateMany'),
@@ -30,6 +38,8 @@ export function createPrismaMock() {
     horarioAbastecimiento: model('deleteMany', 'createMany', 'findMany'),
     pushSubscription: model('findMany', 'upsert', 'deleteMany', 'updateMany'),
     incidencia: model('findUnique', 'findMany', 'count', 'create', 'update'),
+    reclamo: model('findUnique', 'findMany', 'count', 'create', 'update'),
+    adjuntoReclamo: model('findFirst'),
     fotoIncidencia: model('findFirst'),
     historialEstado: model('create'),
     cuadrilla: model('findFirst', 'findUnique', 'findMany', 'create', 'update'),

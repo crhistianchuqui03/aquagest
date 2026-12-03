@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import type { Paginated, UserSummary } from '@aquagest/shared';
+import { STAFF_ROLES, type Paginated, type StaffOption, type UserSummary } from '@aquagest/shared';
 import { getRequestMeta, type RequestUser } from '../common/auth.types';
 import { CurrentUser, Roles } from '../common/decorators';
 import { CreateStaffDto, ListUsersQueryDto, UpdateUserDto } from './dto/users.dto';
@@ -23,6 +23,13 @@ import { UsersService } from './users.service';
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
+
+  @Get('staff-options')
+  @Roles(...STAFF_ROLES)
+  @ApiOperation({ summary: 'Personal activo para asignar responsables (personal)' })
+  staffOptions(): Promise<StaffOption[]> {
+    return this.users.staffOptions();
+  }
 
   @Get()
   @ApiOperation({ summary: 'Lista paginada de usuarios con filtros (ADMIN)' })
