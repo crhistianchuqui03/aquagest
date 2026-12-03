@@ -29,6 +29,10 @@ export function createPrismaMock() {
     ),
     horarioAbastecimiento: model('deleteMany', 'createMany', 'findMany'),
     pushSubscription: model('findMany', 'upsert', 'deleteMany', 'updateMany'),
+    incidencia: model('findUnique', 'findMany', 'count', 'create', 'update'),
+    fotoIncidencia: model('findFirst'),
+    historialEstado: model('create'),
+    cuadrilla: model('findFirst', 'findUnique', 'findMany', 'create', 'update'),
     $queryRaw: jest.fn(),
     $transaction: jest.fn(),
   };

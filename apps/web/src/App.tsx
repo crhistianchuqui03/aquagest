@@ -3,11 +3,16 @@ import { STAFF_ROLES } from '@aquagest/shared';
 import { ProtectedRoute, PublicOnlyRoute } from './auth/routes';
 import { CitizenLayout, PanelLayout } from './components/layouts';
 import { CitizenHomePage } from './pages/citizen/CitizenHomePage';
+import { IncidentsMapPage } from './pages/citizen/IncidentsMapPage';
+import { MyReportDetailPage, MyReportsPage } from './pages/citizen/MyReportsPage';
 import { NotificationsPage } from './pages/citizen/NotificationsPage';
 import { OutagesPage } from './pages/citizen/OutagesPage';
+import { ReportPage } from './pages/citizen/ReportPage';
 import { SchedulesPage } from './pages/citizen/SchedulesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { CrewsPage } from './pages/panel/CrewsPage';
+import { IncidentsAdminPage } from './pages/panel/IncidentsAdminPage';
 import { OutagesAdminPage } from './pages/panel/OutagesAdminPage';
 import { PanelHomePage } from './pages/panel/PanelHomePage';
 import { SectorEditorPage } from './pages/panel/SectorEditorPage';
@@ -62,6 +67,10 @@ export function App() {
         <Route path="horarios" element={<SchedulesPage />} />
         <Route path="cortes" element={<OutagesPage />} />
         <Route path="avisos" element={<NotificationsPage />} />
+        <Route path="reportar" element={<ReportPage />} />
+        <Route path="incidencias" element={<IncidentsMapPage />} />
+        <Route path="mis-reportes" element={<MyReportsPage />} />
+        <Route path="mis-reportes/:id" element={<MyReportDetailPage />} />
       </Route>
 
       <Route
@@ -77,6 +86,15 @@ export function App() {
         <Route path="sectores/nuevo" element={<SectorEditorPage />} />
         <Route path="sectores/:id" element={<SectorEditorPage />} />
         <Route path="cortes" element={<OutagesAdminPage />} />
+        <Route path="incidencias" element={<IncidentsAdminPage />} />
+        <Route
+          path="cuadrillas"
+          element={
+            <ProtectedRoute roles={['SUPERVISOR', 'ADMIN']}>
+              <CrewsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="usuarios"
           element={

@@ -79,22 +79,45 @@ export function refreshSession(): Promise<AuthSession | null> {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  /** JSON, o FormData para subir archivos (el navegador pone el Content-Type). */
   body?: unknown;
   signal?: AbortSignal;
 }
 
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await sendWithRefresh(path, options, 'application/json');
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/** Descarga un archivo protegido (p. ej. una foto) con el token de sesión. */
+export async function apiFetchBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await sendWithRefresh(path, { signal }, 'image/*');
+  return response.blob();
+}
+
+async function sendWithRefresh(
+  path: string,
+  options: RequestOptions,
+  accept: string,
+): Promise<Response> {
+  const isForm = options.body instanceof FormData;
   const send = () =>
     fetch(`${API_URL}${path}`, {
       method: options.method ?? 'GET',
       credentials: 'same-origin',
       signal: options.signal,
       headers: {
-        Accept: 'application/json',
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        Accept: accept,
+        ...(options.body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body === undefined
+          ? undefined
+          : isForm
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
     });
 
   let response: Response;
@@ -111,8 +134,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   }
 
   if (!response.ok) throw await toApiError(response);
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  return response;
 }
 
 async function toApiError(response: Response): Promise<ApiError> {

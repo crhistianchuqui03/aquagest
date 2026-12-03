@@ -9,7 +9,13 @@ import { formatLongDate, formatTimeRange } from '../../lib/format';
 import { useSectorDetail, useUpcomingOutages } from '../../lib/queries';
 
 /** Funciones que se habilitan en las fases 3 a 5. */
-const COMING_SOON = ['report', 'claims', 'meter'] as const;
+const COMING_SOON = ['claims', 'meter'] as const;
+
+const QUICK_LINKS = [
+  { to: '/app/reportar', key: 'citizen.features.report', primary: true },
+  { to: '/app/mis-reportes', key: 'citizen.myReports', primary: false },
+  { to: '/app/incidencias', key: 'citizen.incidentsMap', primary: false },
+] as const;
 
 export function CitizenHomePage() {
   const t = useT();
@@ -66,6 +72,22 @@ export function CitizenHomePage() {
           </Button>
         </>
       )}
+
+      <nav aria-label={t('citizen.features.report')} className="grid grid-cols-1 gap-3">
+        {QUICK_LINKS.map((link) => (
+          <Link
+            key={link.to}
+            to={link.to}
+            className={
+              link.primary
+                ? 'rounded-xl bg-agua-700 p-4 text-lg font-bold text-white'
+                : 'rounded-xl border-2 border-agua-700 p-4 text-lg font-bold text-agua-900'
+            }
+          >
+            {t(link.key)}
+          </Link>
+        ))}
+      </nav>
 
       <ul className="grid grid-cols-1 gap-3">
         {COMING_SOON.map((key) => (

@@ -9,11 +9,13 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv, type Env } from './config/env';
 import { HealthModule } from './health/health.module';
+import { IncidentsModule } from './incidents/incidents.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OutagesModule } from './outages/outages.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SectorsModule } from './sectors/sectors.module';
 import { SettingsModule } from './settings/settings.service';
+import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -32,6 +34,7 @@ import { UsersModule } from './users/users.module';
     ScheduleModule.forRoot(),
     PrismaModule,
     SettingsModule,
+    StorageModule,
     AuditModule,
     AuthModule,
     HealthModule,
@@ -39,6 +42,7 @@ import { UsersModule } from './users/users.module';
     SectorsModule,
     NotificationsModule,
     OutagesModule,
+    IncidentsModule,
   ],
   providers: [
     // El orden importa: límite de peticiones → autenticación → roles.

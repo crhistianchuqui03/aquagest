@@ -3,9 +3,9 @@
 Plataforma de gestión del servicio de agua para la **EPS SEDA Juliaca** (Juliaca, Puno, Perú).
 PWA con dos frentes: **App Ciudadana** (móvil primero) y **Panel de Operaciones** (escritorio).
 
-> Estado: **Fase 2** completada — sectores con polígonos, horarios de agua, cortes programados
-> (regla de 48 h de Sunass) y avisos in-app, Web Push y WhatsApp simulado. Fases anteriores:
-> autenticación y roles (1); monorepo, Docker, PostGIS, Prisma y seed (0).
+> Estado: **Fase 3** completada — incidencias con fotos, GPS y mapa; bandeja del panel con
+> estados, cuadrillas y comentarios internos. Fases anteriores: sectores, horarios, cortes y avisos
+> (2); autenticación y roles (1); monorepo, Docker, PostGIS, Prisma y seed (0).
 
 ---
 
@@ -83,6 +83,8 @@ aquagest/
 │       │   ├── outages/      # cortes programados, reglas Sunass y tarea periódica
 │       │   ├── notifications/# bandeja, Web Push y adaptadores de canal (WhatsApp simulado)
 │       │   ├── settings/     # configuración persistente (claves VAPID)
+│       │   ├── storage/      # fotos: driver local o S3/MinIO, validación y limpieza de EXIF
+│       │   ├── incidents/    # incidencias, estados, cuadrillas y comentarios internos
 │       │   └── health/       # /api/health
 │       └── test/             # utilidades de prueba (mocks)
 ├── packages/shared/      # enums, constantes de negocio y tipos compartidos
@@ -186,6 +188,36 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
 - **i18n:** todos los textos de la web salen de `apps/web/src/i18n/locales/es.ts`. Los archivos
   `qu.ts` (quechua) y `ay.ts` (aimara) ya existen y usan el español donde falte la traducción.
 
+### Incidencias y fotos
+
+```
+ Ciudadano: tipo → ubicación (GPS o toque en el mapa) + hasta 3 fotos → descripción
+       │  multipart POST /api/incidents (+ clientId del dispositivo)
+       ▼
+ API: valida cada foto por sus bytes (JPEG/PNG/WebP, ≤ 5 MB) → sharp: gira, reduce a 1600 px,
+      reescribe como JPEG SIN EXIF → sube a MinIO → guarda reporte + fotos + historial (una
+      transacción; si falla, borra las fotos subidas) → trigger PostGIS asigna el sector
+       │
+ Panel: REPORTADA → EN_REVISION → ASIGNADA (cuadrilla) → EN_ATENCION → RESUELTA / DESCARTADA
+        cada cambio: historial + auditoría + aviso al ciudadano (app y push)
+```
+
+- **Privacidad de las fotos:** las ve solo quien reportó y el personal (`GET
+/incidents/:id/photos/:photoId` con sesión; otro ciudadano recibe 404). Se borran los metadatos
+  EXIF porque pueden traer la ubicación exacta de la casa y el modelo del celular.
+- **Mapa público** (`GET /incidents/map`, sin sesión): solo tipo, estado, sector y ubicación
+  redondeada a ~11 m; nunca fotos, descripción ni datos personales. Últimos 90 días, máx. 500.
+- **Reglas de estado** compartidas por API y web (`INCIDENT_TRANSITIONS`): no se puede resolver sin
+  pasar por atención, asignar exige cuadrilla, descartar exige un motivo (el ciudadano lo ve) y
+  las cerradas solo se reabren a revisión.
+- **Roles:** cualquier usuario reporta; el personal cambia estados y comenta; solo SUPERVISOR y
+  ADMIN asignan cuadrillas y gestionan `/panel/cuadrillas`.
+- **Comentarios internos:** entradas del historial con `isInternal`; el ciudadano nunca las recibe.
+- **Reenvíos sin duplicados:** `clientId` (único) identifica el borrador del celular; repetir el
+  envío devuelve el mismo reporte (`200`) en vez de crear otro. Lo usará la PWA offline (Fase 7).
+- **Almacenamiento intercambiable:** `STORAGE_DRIVER=s3` (MinIO/AWS S3) o `local` (disco); el resto
+  del código solo usa la interfaz `StorageDriver`.
+
 ### Modelo de datos
 
 | Entidad                 | Propósito                                                           |
@@ -195,7 +227,7 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
 | `Sector`                | Barrio/zona con polígono (GeoJSON + geometría PostGIS)              |
 | `HorarioAbastecimiento` | Turnos de agua por día de la semana                                 |
 | `CorteProgramado`       | Cortes: emergencia, motivo de cancelación y aviso (`notifiedAt`)    |
-| `Incidencia`            | Reporte ciudadano con punto geográfico, cuadrilla y estado          |
+| `Incidencia`            | Reporte con N.º visible, punto geográfico, cuadrilla y estado       |
 | `FotoIncidencia`        | Hasta 3 fotos por incidencia (clave en el almacenamiento)           |
 | `Reclamo`               | Reclamo formal con código, plazo (`dueDate`) y respuesta            |
 | `HistorialEstado`       | Línea de tiempo de reclamos e incidencias (+ comentarios internos)  |
@@ -354,6 +386,41 @@ curl "http://localhost:8080/api/sectors/locate?lat=-15.4935&lng=-70.1345"
 curl "http://localhost:8080/api/outages?upcoming=true"
 ```
 
+## Cómo probar la Fase 3
+
+**App ciudadana** (vista móvil), con `ciudadano@aquagest.local`:
+
+1. **Reportar** (barra inferior): elige el tipo, toca **Usar mi ubicación** o toca el mapa (verás
+   el sector detectado), agrega hasta 3 fotos y una referencia, describe el problema y envía. Recibes
+   el **N.º de reporte**.
+2. **Inicio → Mis reportes:** estado, fotos y seguimiento de cada reporte. Cada cambio que haga
+   SEDA llega como aviso a **Avisos** (y como notificación push si la activaste).
+3. **Inicio → Mapa de incidencias:** reportes abiertos o resueltos, con filtro por tipo.
+
+**Panel** con `supervisor@aquagest.local`:
+
+1. **Incidencias:** filtra por estado, tipo o sector, o busca por N.º o dirección. Al elegir una
+   ves fotos, mapa, quién reportó y el historial.
+2. Asigna una **cuadrilla** (pasa a "Asignada"), cambia el estado (solo se ofrecen los cambios
+   permitidos), agrega **comentarios internos** y resuelve. El ciudadano recibe un aviso por cada
+   cambio, nunca los comentarios internos.
+3. **Cuadrillas:** crea, activa o desactiva cuadrillas y mira cuántas incidencias abiertas tiene
+   cada una.
+
+**Con la API:**
+
+```bash
+# Reportar con foto (TOKEN = accessToken del login)
+curl -X POST http://localhost:8080/api/incidents -H "Authorization: Bearer $TOKEN" \
+  -F type=FUGA -F "description=Fuga fuerte en la vereda" \
+  -F latitude=-15.4935 -F longitude=-70.1345 -F "photos=@foto.jpg"
+
+# Mapa público (sin sesión)
+curl "http://localhost:8080/api/incidents/map?open=true"
+```
+
+Las fotos quedan en el bucket `aquagest-fotos` de MinIO (consola en http://localhost:9101).
+
 ## Hoja de ruta
 
 | Fase | Contenido                                                | Estado |
@@ -361,7 +428,7 @@ curl "http://localhost:8080/api/outages?upcoming=true"
 | 0    | Monorepo, Docker, BD, Prisma, seed de Juliaca            | ✅     |
 | 1    | Autenticación JWT (access + refresh) y roles             | ✅     |
 | 2    | Sectores, horarios, cortes programados y notificaciones  | ✅     |
-| 3    | Incidencias con fotos, GPS y mapa                        |        |
+| 3    | Incidencias con fotos, GPS y mapa                        | ✅     |
 | 4    | Reclamos con código, línea de tiempo y control de plazos |        |
 | 5    | Lectura de medidor y consumo anómalo                     |        |
 | 6    | Dashboard, exportación CSV y auditoría                   |        |

@@ -39,6 +39,7 @@ export function CitizenLayout() {
     { to: '/app', label: t('citizen.nav.home'), end: true },
     { to: '/app/horarios', label: t('citizen.nav.schedules'), end: false },
     { to: '/app/cortes', label: t('citizen.nav.outages'), end: false },
+    { to: '/app/reportar', label: t('citizen.nav.report'), end: false },
     { to: '/app/avisos', label: t('citizen.nav.notifications'), end: false, badge: unread },
   ];
   return (
@@ -54,7 +55,7 @@ export function CitizenLayout() {
       {/* Navegación inferior: al alcance del pulgar en el celular. */}
       <nav
         aria-label={t('app.name')}
-        className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-4 border-t-2 border-slate-300 bg-white"
+        className="fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 border-t-2 border-slate-300 bg-white"
       >
         {tabs.map((tab) => (
           <NavLink
@@ -92,6 +93,13 @@ export function PanelLayout() {
     { to: '/panel', label: t('panel.nav.home'), end: true, visible: true },
     { to: '/panel/sectores', label: t('panel.nav.sectors'), end: false, visible: true },
     { to: '/panel/cortes', label: t('panel.nav.outages'), end: false, visible: true },
+    { to: '/panel/incidencias', label: t('panel.nav.incidents'), end: false, visible: true },
+    {
+      to: '/panel/cuadrillas',
+      label: t('panel.nav.crews'),
+      end: false,
+      visible: user?.role === 'SUPERVISOR' || user?.role === 'ADMIN',
+    },
     {
       to: '/panel/usuarios',
       label: t('panel.nav.users'),

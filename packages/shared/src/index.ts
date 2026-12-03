@@ -195,3 +195,90 @@ export interface PushConfig {
   enabled: boolean;
   publicKey: string | null;
 }
+
+// ------------------------------ Incidencias ------------------------------
+
+/** Estados que cuentan como "abiertos" (aún requieren trabajo de SEDA). */
+export const OPEN_INCIDENT_STATUSES: readonly IncidentStatus[] = [
+  'REPORTADA',
+  'EN_REVISION',
+  'ASIGNADA',
+  'EN_ATENCION',
+];
+
+/** Cambios de estado permitidos. Resueltas y descartadas pueden reabrirse a revisión. */
+export const INCIDENT_TRANSITIONS: Record<IncidentStatus, readonly IncidentStatus[]> = {
+  REPORTADA: ['EN_REVISION', 'ASIGNADA', 'DESCARTADA'],
+  EN_REVISION: ['ASIGNADA', 'DESCARTADA'],
+  ASIGNADA: ['EN_ATENCION', 'EN_REVISION', 'DESCARTADA'],
+  EN_ATENCION: ['RESUELTA', 'ASIGNADA'],
+  RESUELTA: ['EN_REVISION'],
+  DESCARTADA: ['EN_REVISION'],
+};
+
+export const canTransition = (from: IncidentStatus, to: IncidentStatus): boolean =>
+  INCIDENT_TRANSITIONS[from].includes(to);
+
+/** Punto del mapa público: sin datos personales ni fotos. */
+export interface IncidentMapPoint {
+  id: string;
+  number: number;
+  type: IncidentType;
+  status: IncidentStatus;
+  latitude: number;
+  longitude: number;
+  sectorName: string | null;
+  createdAt: string;
+}
+
+export interface IncidentPhoto {
+  id: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface IncidentHistoryItem {
+  id: string;
+  fromStatus: IncidentStatus | null;
+  toStatus: IncidentStatus;
+  comment: string | null;
+  /** Comentario interno: solo lo ve el personal de SEDA. */
+  isInternal: boolean;
+  changedBy: string | null;
+  createdAt: string;
+}
+
+export interface IncidentSummary {
+  id: string;
+  number: number;
+  type: IncidentType;
+  status: IncidentStatus;
+  description: string;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+  sectorId: string | null;
+  sectorName: string | null;
+  crewId: string | null;
+  crewName: string | null;
+  photoCount: number;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+}
+
+export interface IncidentDetail extends IncidentSummary {
+  photos: IncidentPhoto[];
+  history: IncidentHistoryItem[];
+  /** Solo para el personal: quién reportó y cómo contactarlo. */
+  reporter: { name: string; phone: string } | null;
+}
+
+export interface Crew {
+  id: string;
+  name: string;
+  leaderName: string | null;
+  phone: string | null;
+  isActive: boolean;
+  openIncidents: number;
+}

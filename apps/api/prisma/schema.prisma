@@ -278,6 +278,8 @@ model Cuadrilla {
 
 model Incidencia {
   id          String                                @id @default(uuid()) @db.Uuid
+  // Número visible para el ciudadano ("Reporte N.º 148").
+  number      Int                                   @unique @default(autoincrement())
   type        IncidentType
   status      IncidentStatus                        @default(REPORTADA)
   description String

@@ -33,6 +33,13 @@ export const envSchema = z.object({
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_PATH: z.string().default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(5).default(5),
+  // S3 compatible (MinIO en Docker, AWS S3 u otro en producción).
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_BUCKET: z.string().default('aquagest-fotos'),
+  S3_ACCESS_KEY: z.string().optional(),
+  S3_SECRET_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: booleanString,
 
   // Notificaciones
   // Si se dejan vacías, la API genera claves VAPID al primer arranque y las
