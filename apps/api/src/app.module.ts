@@ -14,6 +14,7 @@ import { IncidentsModule } from './incidents/incidents.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OutagesModule } from './outages/outages.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ReadingsModule } from './readings/readings.module';
 import { SectorsModule } from './sectors/sectors.module';
 import { SettingsModule } from './settings/settings.service';
 import { StorageModule } from './storage/storage.module';
@@ -45,6 +46,7 @@ import { UsersModule } from './users/users.module';
     OutagesModule,
     IncidentsModule,
     ClaimsModule,
+    ReadingsModule,
   ],
   providers: [
     // El orden importa: límite de peticiones → autenticación → roles.

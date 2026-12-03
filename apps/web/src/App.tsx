@@ -4,6 +4,7 @@ import { ProtectedRoute, PublicOnlyRoute } from './auth/routes';
 import { CitizenLayout, PanelLayout } from './components/layouts';
 import { ClaimDetailPage, MyClaimsPage, NewClaimPage } from './pages/citizen/ClaimsPages';
 import { CitizenHomePage } from './pages/citizen/CitizenHomePage';
+import { ConsumptionPage } from './pages/citizen/ConsumptionPage';
 import { IncidentsMapPage } from './pages/citizen/IncidentsMapPage';
 import { MyReportDetailPage, MyReportsPage } from './pages/citizen/MyReportsPage';
 import { NotificationsPage } from './pages/citizen/NotificationsPage';
@@ -12,6 +13,7 @@ import { ReportPage } from './pages/citizen/ReportPage';
 import { SchedulesPage } from './pages/citizen/SchedulesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { AnomalousReadingsPage } from './pages/panel/AnomalousReadingsPage';
 import { ClaimsAdminPage } from './pages/panel/ClaimsAdminPage';
 import { CrewsPage } from './pages/panel/CrewsPage';
 import { IncidentsAdminPage } from './pages/panel/IncidentsAdminPage';
@@ -76,6 +78,7 @@ export function App() {
         <Route path="reclamos" element={<MyClaimsPage />} />
         <Route path="reclamos/nuevo" element={<NewClaimPage />} />
         <Route path="reclamos/:id" element={<ClaimDetailPage />} />
+        <Route path="consumo" element={<ConsumptionPage />} />
       </Route>
 
       <Route
@@ -93,6 +96,7 @@ export function App() {
         <Route path="cortes" element={<OutagesAdminPage />} />
         <Route path="incidencias" element={<IncidentsAdminPage />} />
         <Route path="reclamos" element={<ClaimsAdminPage />} />
+        <Route path="consumo" element={<AnomalousReadingsPage />} />
         <Route
           path="cuadrillas"
           element={
