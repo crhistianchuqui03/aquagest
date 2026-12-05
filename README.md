@@ -3,8 +3,8 @@
 Plataforma de gestión del servicio de agua para la **EPS SEDA Juliaca** (Juliaca, Puno, Perú).
 PWA con dos frentes: **App Ciudadana** (móvil primero) y **Panel de Operaciones** (escritorio).
 
-> Estado: **Fase 4** completada — reclamos formales con código de seguimiento, plazo de 15 días
-> hábiles (feriados del Perú), línea de tiempo, responsable y respuesta formal. Fases anteriores:
+> Estado: **Fase 5** completada — lectura del medidor con foto, consumo mensual con gráfico y
+> detección de consumo anómalo (+40 % sobre el promedio). Fases anteriores: reclamos con plazos (4);
 > incidencias (3); sectores, horarios, cortes y avisos (2); autenticación y roles (1); base (0).
 
 ---
@@ -86,6 +86,7 @@ aquagest/
 │       │   ├── storage/      # fotos: driver local o S3/MinIO, validación y limpieza de EXIF
 │       │   ├── incidents/    # incidencias, estados, cuadrillas y comentarios internos
 │       │   ├── claims/       # reclamos, plazos, respuesta formal y suministros del ciudadano
+│       │   ├── readings/     # lecturas del medidor con foto y consumo anómalo
 │       │   └── health/       # /api/health
 │       └── test/             # utilidades de prueba (mocks)
 ├── packages/shared/      # enums, constantes de negocio y tipos compartidos
@@ -244,6 +245,33 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
   nombre del responsable; el personal ve los datos de contacto para comunicarse.
 - **Suministros:** `GET/POST /supplies/mine` permite agregar el número del recibo; uno ya asociado
   a otra cuenta no se puede tomar.
+
+### Lecturas y consumo anómalo
+
+```
+ Ciudadano: lectura acumulada (m³) + foto del medidor + fecha (hoy o antes)
+       │  POST /api/supplies/:id/readings
+       ▼
+ consumo del periodo = lectura − lectura anterior → equivalente a 30 días
+ promedio = últimos 6 periodos (mínimo 2) → anómalo si supera el promedio en +40 %
+```
+
+- **Un solo cálculo:** `analyzeReading` vive en `@aquagest/shared`; la API lo usa al guardar y la
+  web lo usa para la vista previa mientras el ciudadano escribe, así los números siempre coinciden.
+- **Normalizado a 30 días:** las lecturas no siempre se toman el mismo día; comparar el equivalente
+  mensual evita falsos anómalos por periodos más largos.
+- **Umbral configurable:** `ANOMALY_THRESHOLD_PERCENT` (40 por defecto). Con menos de 2 periodos
+  previos no se califica (aparece "historial insuficiente").
+- **Rechazos:** una lectura menor que la anterior (posible error de digitación o cambio de
+  medidor, que se atiende por reclamo), una fecha futura, repetida o anterior a la última lectura,
+  o sin foto.
+- **Foto obligatoria** como evidencia (mismo tratamiento que las incidencias: máx. 5 MB, se
+  reduce y se quita el EXIF). Solo la ven el titular y el personal.
+- **Panel "Consumo anómalo":** lista para personal, filtrable por sector y ordenada por desviación,
+  para revisar posibles fugas o errores de facturación. Cada lectura queda en la auditoría
+  (`REGISTRAR_LECTURA`).
+- **Limitación conocida:** una lectura anómala entra al promedio de los periodos siguientes (así
+  un cambio permanente de hábitos deja de marcarse con el tiempo).
 
 ### Modelo de datos
 
@@ -480,6 +508,33 @@ curl -X POST http://localhost:8080/api/claims -H "Authorization: Bearer $TOKEN" 
 curl "http://localhost:8080/api/claims?overdue=true" -H "Authorization: Bearer $TOKEN"
 ```
 
+## Cómo probar la Fase 5
+
+**App ciudadana** (vista móvil), con `ciudadano@aquagest.local` (suministro `10045872`, con 6
+lecturas mensuales en el seed):
+
+1. **Inicio → Mi consumo:** gráfico de barras del consumo mensual con la línea del promedio.
+2. **Registrar lectura de hoy:** escribe la lectura (p. ej. `1325`), toma la foto del medidor y mira la
+   **vista previa**: con un valor normal dice "dentro de lo habitual"; con uno alto (p. ej. `1340`)
+   anticipa el porcentaje sobre tu promedio. Una lectura menor que la anterior se rechaza.
+3. Envía: la lectura aparece en el historial (en rojo si es anómala) con su foto.
+
+**Panel** con `operador@aquagest.local`: **Consumo anómalo** lista las lecturas anómalas con
+suministro, titular y teléfono, sector, consumo vs. promedio, desviación y foto. Filtra por sector.
+
+**Con la API:**
+
+```bash
+# Historial, periodos y promedio (titular o personal)
+curl http://localhost:8080/api/supplies/$SUPPLY_ID/readings -H "Authorization: Bearer $TOKEN"
+
+# Registrar lectura (solo el titular; foto obligatoria)
+curl -X POST http://localhost:8080/api/supplies/$SUPPLY_ID/readings   -H "Authorization: Bearer $TOKEN" -F value=1325 -F "photo=@medidor.jpg"
+
+# Consumo anómalo (personal), últimos 30 días
+curl "http://localhost:8080/api/readings/anomalous?days=30" -H "Authorization: Bearer $TOKEN"
+```
+
 ## Hoja de ruta
 
 | Fase | Contenido                                                | Estado |
@@ -489,6 +544,6 @@ curl "http://localhost:8080/api/claims?overdue=true" -H "Authorization: Bearer $
 | 2    | Sectores, horarios, cortes programados y notificaciones  | ✅     |
 | 3    | Incidencias con fotos, GPS y mapa                        | ✅     |
 | 4    | Reclamos con código, línea de tiempo y control de plazos | ✅     |
-| 5    | Lectura de medidor y consumo anómalo                     |        |
+| 5    | Lectura de medidor y consumo anómalo                     | ✅     |
 | 6    | Dashboard, exportación CSV y auditoría                   |        |
 | 7    | PWA offline, pruebas, documentación y guía de despliegue |        |

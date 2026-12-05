@@ -40,6 +40,7 @@ export function createPrismaMock() {
     incidencia: model('findUnique', 'findMany', 'count', 'create', 'update'),
     reclamo: model('findUnique', 'findMany', 'count', 'create', 'update'),
     adjuntoReclamo: model('findFirst'),
+    lecturaMedidor: model('findMany', 'findFirst', 'create', 'count'),
     fotoIncidencia: model('findFirst'),
     historialEstado: model('create'),
     cuadrilla: model('findFirst', 'findUnique', 'findMany', 'create', 'update'),

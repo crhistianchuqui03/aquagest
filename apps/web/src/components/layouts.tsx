@@ -95,6 +95,7 @@ export function PanelLayout() {
     { to: '/panel/cortes', label: t('panel.nav.outages'), end: false, visible: true },
     { to: '/panel/incidencias', label: t('panel.nav.incidents'), end: false, visible: true },
     { to: '/panel/reclamos', label: t('panel.nav.claims'), end: false, visible: true },
+    { to: '/panel/consumo', label: t('panel.nav.consumption'), end: false, visible: true },
     {
       to: '/panel/cuadrillas',
       label: t('panel.nav.crews'),

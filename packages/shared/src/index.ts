@@ -360,3 +360,39 @@ export interface StaffOption {
   name: string;
   role: RoleName;
 }
+
+// ---------------------------- Consumo y lecturas -------------------------
+
+export * from './consumption';
+
+export interface MeterReading {
+  id: string;
+  /** AAAA-MM-DD */
+  readingDate: string;
+  value: number;
+  consumption: number | null;
+  averageConsumption: number | null;
+  deviationPercent: number | null;
+  isAnomalous: boolean;
+  hasPhoto: boolean;
+  createdAt: string;
+}
+
+export interface ReadingsOverview {
+  supply: SupplySummary;
+  /** Más reciente primero. */
+  readings: MeterReading[];
+  periods: import('./consumption').ConsumptionPeriod[];
+  /** Promedio mensual de los últimos periodos (null sin historial). */
+  average: number | null;
+  thresholdPercent: number;
+}
+
+/** Fila del panel: lectura anómala con su suministro y titular. */
+export interface AnomalousReading extends MeterReading {
+  supplyId: string;
+  supplyNumber: string;
+  ownerName: string | null;
+  ownerPhone: string | null;
+  sectorName: string | null;
+}
