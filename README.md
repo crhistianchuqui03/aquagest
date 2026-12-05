@@ -277,7 +277,7 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
 
 ### Dashboard, reportes y auditoría
 
-- **Indicadores** (`GET /api/dashboard?from&to`, todo el personal): lo *abierto* y lo *vencido*
+- **Indicadores** (`GET /api/dashboard?from&to`, todo el personal): lo _abierto_ y lo _vencido_
   es la situación de hoy; reportes, resoluciones, respuestas y lecturas anómalas se cuentan en el
   periodo (7, 30 o 90 días en hora de Lima). Se refresca solo cada minuto.
   - **Tiempo de atención de incidencias:** promedio entre el reporte y la resolución de las
