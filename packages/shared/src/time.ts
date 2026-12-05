@@ -93,3 +93,16 @@ export function slotsOverlap(a: ScheduleSlot, b: ScheduleSlot): boolean {
     timeToMinutes(b.startTime) < timeToMinutes(a.endTime)
   );
 }
+
+/** Suma (o resta) días a una fecha AAAA-MM-DD. */
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const date = new Date(`${dateKey}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Periodo de los últimos N días en Lima, incluido hoy: { from, to } en AAAA-MM-DD. */
+export function lastDaysRange(days: number, now: Date = new Date()): { from: string; to: string } {
+  const to = limaParts(now).dateKey;
+  return { from: addDaysToDateKey(to, -(days - 1)), to };
+}

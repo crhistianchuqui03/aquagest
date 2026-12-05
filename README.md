@@ -3,9 +3,10 @@
 Plataforma de gestión del servicio de agua para la **EPS SEDA Juliaca** (Juliaca, Puno, Perú).
 PWA con dos frentes: **App Ciudadana** (móvil primero) y **Panel de Operaciones** (escritorio).
 
-> Estado: **Fase 5** completada — lectura del medidor con foto, consumo mensual con gráfico y
-> detección de consumo anómalo (+40 % sobre el promedio). Fases anteriores: reclamos con plazos (4);
-> incidencias (3); sectores, horarios, cortes y avisos (2); autenticación y roles (1); base (0).
+> Estado: **Fase 6** completada — dashboard con indicadores y mapa de calor por sector,
+> exportación a CSV y consulta de auditoría. Fases anteriores: consumo anómalo (5); reclamos con
+> plazos (4); incidencias (3); sectores, horarios, cortes y avisos (2); autenticación y roles (1);
+> base (0).
 
 ---
 
@@ -43,7 +44,7 @@ Contraseña de todos: **`AquaGest#2026`** — solo para desarrollo.
 | CIUDADANO  | ciudadano@aquagest.local  | 70000004 |
 
 Se puede iniciar sesión con el correo **o** el DNI. Los ciudadanos entran a `/app` y el personal
-a `/panel`; solo ADMIN ve `/panel/usuarios`.
+a `/panel`; solo ADMIN ve `/panel/usuarios` y `/panel/auditoria`.
 
 ---
 
@@ -87,6 +88,7 @@ aquagest/
 │       │   ├── incidents/    # incidencias, estados, cuadrillas y comentarios internos
 │       │   ├── claims/       # reclamos, plazos, respuesta formal y suministros del ciudadano
 │       │   ├── readings/     # lecturas del medidor con foto y consumo anómalo
+│       │   ├── reports/      # dashboard, exportación CSV y consulta de auditoría
 │       │   └── health/       # /api/health
 │       └── test/             # utilidades de prueba (mocks)
 ├── packages/shared/      # enums, constantes de negocio y tipos compartidos
@@ -272,6 +274,28 @@ auditoría) es un módulo NestJS propio con controlador → servicio → Prisma.
   (`REGISTRAR_LECTURA`).
 - **Limitación conocida:** una lectura anómala entra al promedio de los periodos siguientes (así
   un cambio permanente de hábitos deja de marcarse con el tiempo).
+
+### Dashboard, reportes y auditoría
+
+- **Indicadores** (`GET /api/dashboard?from&to`, todo el personal): lo _abierto_ y lo _vencido_
+  es la situación de hoy; reportes, resoluciones, respuestas y lecturas anómalas se cuentan en el
+  periodo (7, 30 o 90 días en hora de Lima). Se refresca solo cada minuto.
+  - **Tiempo de atención de incidencias:** promedio entre el reporte y la resolución de las
+    resueltas en el periodo. **Respuesta a reclamos:** promedio entre la presentación y la
+    respuesta formal, y % respondido dentro del plazo. Se calculan en SQL (`avg(extract(epoch …))`).
+- **Mapa de calor por sector:** coropletas (cada polígono pintado según sus incidencias del
+  periodo) en vez de un mapa de calor de puntos: responde "¿qué sector está peor?" y no requiere
+  plugins extra. Escala de un solo tono (naranja claro → oscuro) en hasta 5 tramos, con leyenda y
+  una **tabla por sector** como alternativa accesible.
+- **CSV** (`GET /api/exports/:tipo?from&to`, SUPERVISOR y ADMIN): `incidencias`, `reclamos`,
+  `lecturas-anomalas` y `auditoria` (solo ADMIN). UTF-8 con BOM (Excel muestra bien las tildes),
+  separador coma, fechas en hora de Lima, máximo 10 000 filas (la cabecera `X-Export-Truncated`
+  avisa si se recortó). Las celdas que empiezan con `= + - @` se neutralizan (**inyección de
+  fórmulas**). Por la Ley 29733 los reportes operativos no incluyen DNI, teléfonos ni correos, y
+  **cada descarga queda auditada** (`EXPORTAR`).
+- **Auditoría** (`GET /api/audit`, solo ADMIN): registros de solo lectura filtrables por fecha,
+  entidad, acción, persona (nombre o correo) e id del registro; el panel muestra los campos que
+  cambiaron (antes → después). Incluye IP y navegador; las contraseñas y hashes nunca se guardan.
 
 ### Modelo de datos
 
@@ -535,6 +559,33 @@ curl -X POST http://localhost:8080/api/supplies/$SUPPLY_ID/readings   -H "Author
 curl "http://localhost:8080/api/readings/anomalous?days=30" -H "Authorization: Bearer $TOKEN"
 ```
 
+## Cómo probar la Fase 6
+
+**Panel** con `supervisor@aquagest.local`:
+
+1. **Inicio:** indicadores (incidencias abiertas y sin cuadrilla, reclamos en trámite y vencidos,
+   tiempos promedio, lecturas anómalas), barras por estado y por tipo, y el **mapa de calor** por
+   sector con su tabla. Cambia el periodo (7/30/90 días) y pasa el cursor sobre un sector.
+2. **Exportar reportes (CSV):** elige las fechas y descarga incidencias, reclamos o lecturas
+   anómalas; ábrelos en Excel o LibreOffice.
+3. Con `operador@aquagest.local` el dashboard se ve, pero no aparece la exportación.
+
+Con `admin@aquagest.local`: además puede descargar la auditoría y entrar a **Auditoría** en el
+menú; filtra por acción `EXPORTAR` para ver las descargas que acabas de hacer, o por entidad
+"Reclamo" y pulsa **Ver cambios**.
+
+**Con la API:**
+
+```bash
+curl "http://localhost:8080/api/dashboard?from=2026-11-01&to=2026-11-30"   -H "Authorization: Bearer $TOKEN"
+
+# CSV (supervisor/admin): guarda con el nombre que propone la API
+curl -OJ "http://localhost:8080/api/exports/reclamos?from=2026-11-01&to=2026-11-30"   -H "Authorization: Bearer $TOKEN"
+
+# Auditoría (admin)
+curl "http://localhost:8080/api/audit?action=EXPORTAR&pageSize=5" -H "Authorization: Bearer $TOKEN"
+```
+
 ## Hoja de ruta
 
 | Fase | Contenido                                                | Estado |
@@ -545,5 +596,5 @@ curl "http://localhost:8080/api/readings/anomalous?days=30" -H "Authorization: B
 | 3    | Incidencias con fotos, GPS y mapa                        | ✅     |
 | 4    | Reclamos con código, línea de tiempo y control de plazos | ✅     |
 | 5    | Lectura de medidor y consumo anómalo                     | ✅     |
-| 6    | Dashboard, exportación CSV y auditoría                   |        |
+| 6    | Dashboard, exportación CSV y auditoría                   | ✅     |
 | 7    | PWA offline, pruebas, documentación y guía de despliegue |        |

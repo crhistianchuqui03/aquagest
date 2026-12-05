@@ -31,6 +31,12 @@ interface SectorMapProps {
   height?: number;
   label: string;
   children?: ReactNode;
+  /** Estilo propio por sector (p. ej. el mapa de calor); reemplaza los estilos base. */
+  featureStyle?: (sectorId: string) => PathOptions;
+  /** Líneas del tooltip; por defecto, el nombre del sector. */
+  tooltip?: (feature: SectorFeature) => string[];
+  /** Cambia cuando cambian los datos del estilo, para repintar las capas. */
+  styleKey?: string;
 }
 
 /** Mapa de Juliaca (OpenStreetMap) con los polígonos de los sectores. */
@@ -41,16 +47,20 @@ export function SectorMap({
   height = 320,
   label,
   children,
+  featureStyle,
+  tooltip,
+  styleKey = '',
 }: SectorMapProps) {
   // GeoJSON de react-leaflet no se re-renderiza al cambiar datos: la clave lo fuerza.
   const layerKey = useMemo(
     () =>
-      `${sectors?.features.length ?? 0}-${highlightId ?? ''}-${[...(alertIds ?? [])].join(',')}`,
-    [sectors, highlightId, alertIds],
+      `${sectors?.features.length ?? 0}-${highlightId ?? ''}-${[...(alertIds ?? [])].join(',')}-${styleKey}`,
+    [sectors, highlightId, alertIds, styleKey],
   );
 
   const styleFor = (feature?: SectorFeature): PathOptions => {
     const id = feature?.properties.id;
+    if (id && featureStyle) return featureStyle(id);
     if (id && alertIds?.has(id)) return ALERT_STYLE;
     if (id && id === highlightId) return HIGHLIGHT_STYLE;
     return BASE_STYLE;
@@ -79,9 +89,14 @@ export function SectorMap({
             data={sectors as GeoJSON.FeatureCollection}
             style={(feature) => styleFor(feature as unknown as SectorFeature)}
             onEachFeature={(feature, layer) =>
-              layer.bindTooltip((feature as unknown as SectorFeature).properties.name, {
-                sticky: true,
-              })
+              layer.bindTooltip(
+                tooltipHtml(
+                  tooltip
+                    ? tooltip(feature as unknown as SectorFeature)
+                    : [(feature as unknown as SectorFeature).properties.name],
+                ),
+                { sticky: true },
+              )
             }
           />
         )}
@@ -89,4 +104,10 @@ export function SectorMap({
       </MapContainer>
     </div>
   );
+}
+
+/** Leaflet inserta el tooltip como HTML: se escapa el texto (nombres editables). */
+function tooltipHtml(lines: string[]): string {
+  const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return lines.map(escape).join('<br>');
 }

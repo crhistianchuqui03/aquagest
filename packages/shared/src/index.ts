@@ -396,3 +396,85 @@ export interface AnomalousReading extends MeterReading {
   ownerPhone: string | null;
   sectorName: string | null;
 }
+
+// ------------------------- Dashboard, reportes y auditoría -------------------------
+
+/** Periodos del dashboard (días hacia atrás desde hoy en Lima). */
+export const DASHBOARD_RANGES = [7, 30, 90] as const;
+
+/** Fila del mapa de calor: actividad de cada sector en el periodo. */
+export interface SectorActivity {
+  sectorId: string;
+  name: string;
+  /** Incidencias reportadas en el periodo. */
+  incidents: number;
+  /** Incidencias abiertas hoy (de cualquier fecha). */
+  openIncidents: number;
+  /** Reclamos en trámite hoy. */
+  openClaims: number;
+}
+
+export interface DashboardSummary {
+  /** Periodo en fechas locales de Lima (AAAA-MM-DD, ambos incluidos). */
+  from: string;
+  to: string;
+  generatedAt: string;
+  incidents: {
+    /** Abiertas hoy, sin importar la fecha del reporte. */
+    open: number;
+    openByType: Record<IncidentType, number>;
+    reported: number;
+    resolved: number;
+    /** Horas promedio entre el reporte y la resolución (resueltas en el periodo). */
+    avgResolutionHours: number | null;
+    /** Abiertas sin cuadrilla asignada. */
+    unassigned: number;
+  };
+  claims: {
+    /** En trámite hoy por estado; RESUELTO/RECHAZADO = cerrados en el periodo. */
+    byStatus: Record<ClaimStatus, number>;
+    open: number;
+    overdue: number;
+    filed: number;
+    /** Horas promedio entre la presentación y la respuesta formal. */
+    avgResponseHours: number | null;
+    /** % de respuestas emitidas dentro del plazo (respondidas en el periodo). */
+    onTimePercent: number | null;
+  };
+  readings: { anomalous: number };
+  sectors: SectorActivity[];
+  /** Incidencias sin sector (fuera de los polígonos). */
+  incidentsWithoutSector: number;
+}
+
+export const EXPORT_TYPES = ['incidencias', 'reclamos', 'lecturas-anomalas', 'auditoria'] as const;
+export type ExportType = (typeof EXPORT_TYPES)[number];
+
+/** Máximo de filas por archivo CSV (se avisa si se recorta). */
+export const EXPORT_MAX_ROWS = 10_000;
+
+export interface AuditLogEntry {
+  id: string;
+  createdAt: string;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  user: { id: string; name: string; email: string; role: RoleName } | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+/** Entidades que registran auditoría (para los filtros del panel). */
+export const AUDIT_ENTITIES = [
+  'Incidencia',
+  'Reclamo',
+  'CorteProgramado',
+  'Sector',
+  'Cuadrilla',
+  'Usuario',
+  'Suministro',
+  'LecturaMedidor',
+  'Reporte',
+] as const;
