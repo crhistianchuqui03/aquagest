@@ -108,6 +108,12 @@ export function PanelLayout() {
       end: false,
       visible: user?.role === 'ADMIN',
     },
+    {
+      to: '/panel/auditoria',
+      label: t('panel.nav.audit'),
+      end: false,
+      visible: user?.role === 'ADMIN',
+    },
   ];
 
   return (

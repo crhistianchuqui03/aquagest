@@ -96,6 +96,15 @@ export async function apiFetchBlob(path: string, signal?: AbortSignal): Promise<
   return response.blob();
 }
 
+/** Descarga un archivo generado por la API (p. ej. CSV) con sus cabeceras. */
+export async function apiFetchFile(
+  path: string,
+  accept = 'text/csv',
+): Promise<{ blob: Blob; headers: Headers }> {
+  const response = await sendWithRefresh(path, {}, accept);
+  return { blob: await response.blob(), headers: response.headers };
+}
+
 async function sendWithRefresh(
   path: string,
   options: RequestOptions,

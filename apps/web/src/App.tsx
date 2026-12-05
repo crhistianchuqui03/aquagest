@@ -14,6 +14,7 @@ import { SchedulesPage } from './pages/citizen/SchedulesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { AnomalousReadingsPage } from './pages/panel/AnomalousReadingsPage';
+import { AuditPage } from './pages/panel/AuditPage';
 import { ClaimsAdminPage } from './pages/panel/ClaimsAdminPage';
 import { CrewsPage } from './pages/panel/CrewsPage';
 import { IncidentsAdminPage } from './pages/panel/IncidentsAdminPage';
@@ -110,6 +111,14 @@ export function App() {
           element={
             <ProtectedRoute roles={['ADMIN']}>
               <UsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="auditoria"
+          element={
+            <ProtectedRoute roles={['ADMIN']}>
+              <AuditPage />
             </ProtectedRoute>
           }
         />
